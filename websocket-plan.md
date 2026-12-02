@@ -1,0 +1,153 @@
+# WebSocket Deliverable Plan
+
+Goal: replace the fake Live Standings feed with a real WebSocket connection, so when anyone finishes a round, every open Leaderboard updates right away. This is what the README's Technologies section promises: "Realtime broadcast of leaderboard updates as players finish rounds".
+
+Rubric items:
+- **Backend listens for WebSocket connection**
+- **Frontend makes WebSocket connection**
+- **Data sent over WebSocket connection**
+- **WebSocket data displayed**
+- **Application is fully functional**
+
+## Where things stand now
+
+The live feed is mocked in `src/services/gameNotifier.js`:
+
+| Piece | What it does now | Becomes |
+| --- | --- | --- |
+| `GameNotifier.addHandler` / `removeHandler` | Starts and stops a `setTimeout` chain that makes up rounds for the 7 seed players | Listens to a real WebSocket |
+| `makeFakeRound()` / `FAKE_PLAYERS` | Fake rounds, shown in the feed and merged into the table but never saved | **Removed** (see decision 1) |
+| `GameNotifier.broadcastEvent(...)` in `game.jsx` | The browser announces its own round, but only to itself | **Removed.** The server announces the round after saving it |
+| `leaderboard.jsx` | Merges live rounds into the table and lists them in the feed | Mostly unchanged. Gets a connection status, an online count, and "started a round" events |
+
+The public shape of `GameNotifier` (`addHandler`, `removeHandler`, `getRecentEvents`) stays the same, so the Leaderboard needs very few changes.
+
+| File | Change |
+| --- | --- |
+| `service/peerProxy.js` | **New.** Owns the WebSocket server: accepting connections on `/ws`, figuring out who each one is, heartbeats, and `broadcast()`. Same split as Simon. |
+| `service/index.js` | Starts `peerProxy` after `app.listen`. `POST /api/score` calls `broadcast()` after saving. Shutdown closes the sockets too. |
+| `service/database.js` | `getRecentRounds()` for the feed's history (step 6) and an index for it. |
+| `vite.config.mjs` | Proxies `/ws` to port 4000 with `ws: true`. |
+| `src/services/gameNotifier.js` | Rewritten around a real `WebSocket`, with reconnecting. |
+| `src/game/game.jsx` | Stops broadcasting rounds itself. Sends "round started" (step 12). |
+| `src/leaderboard/leaderboard.jsx` | Status indicator, online count, new event type. |
+
+## How it differs from Simon
+
+| Simon | EarShot | Why |
+| --- | --- | --- |
+| The server relays whatever any browser sends to every other browser | **The server sends round results itself**, after `POST /api/score` saves them, using the score it computed | Otherwise anyone could open the browser console and announce a fake 1000-point round. Same idea as server-side scoring in the Service deliverable. |
+| Doesn't know who is on the other end of a socket | Reads the auth cookie during the handshake and looks up the user | Messages a browser sends can be labeled with the real name, so nobody can pose as another player |
+| Accepts upgrades on any path | Only `/ws`; anything else is refused | Keeps the URL space tidy, the same reason the API lives under `/api` |
+| No limit on incoming messages | `maxPayload` limit, JSON parsed inside `try/catch`, unknown types ignored, simple rate limit | A bad message can't crash the server or spam everyone |
+| Connects once and never reconnects | Reconnects with backoff, shows "Live" / "Reconnecting…", reloads the table after reconnecting | A redeploy or Wi-Fi blip shouldn't leave the page silently dead |
+| `removeHandler` has a bug (`filter` result is thrown away) | Fixed (our current mock already does this correctly) | |
+| The heartbeat `setInterval` is never cleared | Cleared on shutdown, along with closing every socket | So `pm2 restart` still shuts down cleanly (DB step 11) |
+
+## Messages
+
+Every message is JSON: `{ type, value, time }`.
+
+| Type | Direction | `value` | When |
+| --- | --- | --- | --- |
+| `history` | server → one browser | the 10 most recent rounds | Right after it connects, so the feed isn't empty |
+| `roundFinished` | server → everyone | `{ name, score, accuracy, avgTimeMs, date }` | After `POST /api/score` saves a round |
+| `presence` | server → everyone | `{ online: 3 }` | Whenever someone connects or disconnects |
+| `roundStarted` | browser → server, then server → everyone else | `{ name }` (name added by the server) | A logged-in player starts a round |
+
+`_id`, `tones`, tokens, and password hashes are never sent over the socket.
+
+---
+
+## Step-by-step
+
+There is one commit per step, 16 in all, which covers the 12-commit goal. Each step ends with something you can test.
+
+### Step 0: Commit this plan
+- [ ] Commit `websocket-plan.md`. (`explanations/websocket-explanations.md` is created too, but the folder is gitignored.)
+
+### Step 1: Backend listens on `/ws`
+- [ ] `npm install ws` in `service/`.
+- [ ] `service/peerProxy.js`: `new WebSocketServer({ noServer: true })`, and an `upgrade` handler on the HTTP server that only accepts `/ws` (anything else gets its socket destroyed). Log each connect and disconnect.
+- [ ] `index.js`: call `peerProxy(httpServer)` right after `app.listen`.
+- [ ] Test (scripted, using `ws` as a client): connecting to `ws://localhost:4000/ws` opens. `/other` is refused. Normal `/api` requests still work.
+
+### Step 2: Vite proxies the WebSocket in dev
+- [ ] `vite.config.mjs`: add `'/ws': { target: 'ws://localhost:4000', ws: true }`.
+- [ ] Test: with `npm run dev` (service) and `npm run dev` (Vite) running, a socket to `ws://localhost:5173/ws` reaches the backend (the backend logs the connection).
+
+### Step 3: Heartbeat and clean shutdown
+- [ ] Ping every client every 10 s; one that didn't answer the last ping gets `terminate()`d (a laptop that went to sleep never says goodbye).
+- [ ] `peerProxy` returns a `close()` that clears the interval and closes every socket. `shutdown()` in `index.js` calls it before `httpServer.close()`. Otherwise an open WebSocket could keep the server from closing.
+- [ ] Test: SIGINT with two sockets open still exits 0 within the 1 s limit, and both clients see the close. (Same in-process wrapper as DB step 11, since Windows can't send SIGINT to another process.)
+
+### Step 4: Know who is connected
+- [ ] During the upgrade, read the `token` cookie from the request headers (`cookie-parser` doesn't run on upgrades, so parse it with the `cookie` package) and look it up with `DB.getUserByToken`. Only plain strings, the same rule as `findUser`.
+- [ ] Logged-in sockets get `socket.userName`. **Guests can still connect** (they can see the leaderboard, so they can see the feed), they just can't send anything.
+- [ ] Check the `Origin` header matches the site, so another website can't open a socket as your logged-in user.
+- [ ] Test (scripted): with a valid cookie the server knows the name. Without one it's a guest. A forged `j:{"$ne":null}` cookie is a guest. A wrong `Origin` is refused.
+
+### Step 5: The server broadcasts finished rounds
+- [ ] `peerProxy` exports `broadcast(type, value)`, which sends to every open socket.
+- [ ] `POST /api/score` calls `broadcast('roundFinished', entry)` **after** the round is saved, with the server's own entry (no `tones`, no `_id`).
+- [ ] Test (scripted): two sockets open, one player posts a round over HTTP → both sockets get the same `roundFinished` with the server-computed score. A rejected round (400/401) broadcasts nothing.
+
+### Step 6: History when you connect
+- [ ] `database.js`: `getRecentRounds(limit)`, the newest rounds across all players (no `_id`/`tones`), plus a `{ date: -1 }` index.
+- [ ] On connect, send that browser `{ type: 'history', value: [...] }`.
+- [ ] Test (scripted): a new socket receives the newest 10 rounds, newest first. Still correct after a server restart (it comes from the DB, not memory).
+
+### Step 7: Frontend makes the real connection
+- [ ] Rewrite `gameNotifier.js`: open `new WebSocket(...)` to `/ws` (`wss:` on HTTPS, `ws:` on HTTP, same host and port as the page). Parse each message, keep the recent-events list, and call handlers. `history` fills the list without announcing each round as new.
+- [ ] Delete `FAKE_PLAYERS`, `makeFakeRound`, and the `setTimeout` chain.
+- [ ] `game.jsx`: remove `GameNotifier.broadcastEvent(...)`. The server does it now.
+- [ ] Test (you): two browser windows (one normal, one private, two different accounts). Finish a round in one, and the other window's feed and table update without refreshing.
+
+### Step 8: Reconnecting and a status indicator
+- [ ] When the socket closes, reconnect after 1 s, then 2, 4, … up to 30 s. Reset after a successful connect.
+- [ ] The notifier reports its status (`connecting` / `open` / `closed`). The Leaderboard shows "● Live" or "Reconnecting…".
+- [ ] After a **re**connect, reload the leaderboard table, since rounds may have been missed while it was down.
+- [ ] Test: stop the backend → "Reconnecting…". Start it again → "● Live" within a few seconds, and a round finished while it was down shows up.
+
+### Step 9: Reconnect when you log in or out
+- [ ] The server learns who you are only when the socket connects (step 4). So after login or logout, the notifier closes and reopens the socket, and the server sees the new cookie.
+- [ ] Test (scripted + you): log in with the Leaderboard open → the server's log shows the socket's name change from guest to you. Log out → back to guest.
+
+### Step 10: Players online
+- [ ] Server broadcasts `presence` with the number of open connections whenever one opens or closes.
+- [ ] The Leaderboard shows "3 people online" next to the status.
+- [ ] Test: open and close windows and watch the count change in each.
+
+### Step 11: Protect the server from bad messages
+- [ ] `maxPayload` (1 KB is plenty), `JSON.parse` inside `try/catch`, ignore unknown types, ignore anything from guests, and at most one message per second per socket.
+- [ ] Test (scripted): garbage, a huge message, unknown types, and a burst of 50 messages don't crash the server or reach other clients.
+
+### Step 12: "Started a round" (browser → server)
+- [ ] `game.jsx`: when a logged-in player starts a round, `GameNotifier.send('roundStarted')`.
+- [ ] Server: on `roundStarted` from a logged-in socket, broadcast `{ type: 'roundStarted', value: { name: socket.userName } }` to everyone else. The name always comes from the server, never from the message.
+- [ ] Leaderboard feed: "emma started a round…".
+- [ ] Test: start a round in one window and see it in the other. A message that includes a different `name` is still labeled with the real one.
+
+### Step 13: Feed styling
+- [ ] Different look for "started" vs "finished" events, a short highlight on rows that just arrived, the status dot, and a "new best!" badge when a round beats that player's previous best.
+- [ ] Respect `prefers-reduced-motion` for the highlight.
+- [ ] Test: desktop and phone width, light check in both windows.
+
+### Step 14: Deploy
+- [ ] Check Caddy passes the upgrade through (its `reverse_proxy` does this by default, so probably nothing to change).
+- [ ] Deploy (you, by hand): `./deployService.sh -k <key> -h earshot.click -s startup`. The script's `npm install` picks up `ws`.
+- [ ] Test on the live site (https://startup.earshot.click): your laptop and your phone on two accounts. Rounds and "started a round" show up on the other device live. `pm2 restart startup` → both show "Reconnecting…" then "● Live".
+
+### Step 15: Write-up
+- [ ] Final explanations update (wrap-up with the rubric mapping and a summary of plan changes).
+- [ ] README WebSocket section (only when you tell me to).
+
+---
+
+## Decisions (to confirm)
+
+1. **Fake players are removed.** The feed shows only real rounds. Since step 6 sends recent rounds on connect, the feed isn't empty even on a quiet day. (Other option: keep bots running on the server so everyone sees the same fake activity, but then the feed shows rounds that aren't on the leaderboard.)
+2. **The feed's history comes from MongoDB**, not server memory, so it survives a restart or redeploy.
+3. **One socket for the whole app**, opened when the app loads, so the online count includes people on any page, and the Game page can send "started a round".
+4. **Guests can connect and watch**, but only logged-in players can send messages.
+5. **Explanations** go in `explanations/websocket-explanations.md` (gitignored, like the other stages).
