@@ -5,6 +5,7 @@ const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const { isValidRound, scoreRound } = require('./scoring');
 const DB = require('./database');
+const { peerProxy } = require('./peerProxy');
 
 const app = express();
 
@@ -243,6 +244,8 @@ DB.connect(dbName)
     httpServer = app.listen(port, () => {
       console.log(`EarShot service listening on port ${port}`);
     });
+    // WebSockets share the HTTP server's port, on the /ws path.
+    peerProxy(httpServer);
   })
   .catch((err) => {
     console.error(`Unable to connect to MongoDB (${dbName}): ${err.message}`);

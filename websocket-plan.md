@@ -64,13 +64,13 @@ Every message is JSON: `{ type, value, time }`.
 There is one commit per step, 16 in all, which covers the 12-commit goal. Each step ends with something you can test.
 
 ### Step 0: Commit this plan
-- [ ] Commit `websocket-plan.md`. (`explanations/websocket-explanations.md` is created too, but the folder is gitignored.)
+- [x] Commit `websocket-plan.md`. (`explanations/websocket-explanations.md` is created too, but the folder is gitignored.)
 
 ### Step 1: Backend listens on `/ws`
-- [ ] `npm install ws` in `service/`.
-- [ ] `service/peerProxy.js`: `new WebSocketServer({ noServer: true })`, and an `upgrade` handler on the HTTP server that only accepts `/ws` (anything else gets its socket destroyed). Log each connect and disconnect.
-- [ ] `index.js`: call `peerProxy(httpServer)` right after `app.listen`.
-- [ ] Test (scripted, using `ws` as a client): connecting to `ws://localhost:4000/ws` opens. `/other` is refused. Normal `/api` requests still work.
+- [x] `npm install ws` in `service/`. (Got `ws@8.23.1`.)
+- [x] `service/peerProxy.js`: `new WebSocketServer({ noServer: true })`, and an `upgrade` handler on the HTTP server that only accepts `/ws` (anything else gets its socket destroyed). Log each connect and disconnect. (Also an `error` listener on each socket, so a socket error can't crash the server.)
+- [x] `index.js`: call `peerProxy(httpServer)` right after `app.listen`.
+- [x] Test (scripted, using `ws` as a client): connecting to `ws://localhost:4000/ws` opens. `/other` is refused. Normal `/api` requests still work. (6/6 passed, on port 4100 with `--dev`. `/ws?x=1` opens too, and `/api/health` refuses an upgrade.)
 
 ### Step 2: Vite proxies the WebSocket in dev
 - [ ] `vite.config.mjs`: add `'/ws': { target: 'ws://localhost:4000', ws: true }`.
