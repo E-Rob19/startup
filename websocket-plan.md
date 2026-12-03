@@ -73,8 +73,8 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - [x] Test (scripted, using `ws` as a client): connecting to `ws://localhost:4000/ws` opens. `/other` is refused. Normal `/api` requests still work. (6/6 passed, on port 4100 with `--dev`. `/ws?x=1` opens too, and `/api/health` refuses an upgrade.)
 
 ### Step 2: Vite proxies the WebSocket in dev
-- [ ] `vite.config.mjs`: add `'/ws': { target: 'ws://localhost:4000', ws: true }`.
-- [ ] Test: with `npm run dev` (service) and `npm run dev` (Vite) running, a socket to `ws://localhost:5173/ws` reaches the backend (the backend logs the connection).
+- [x] `vite.config.mjs`: add `'/ws': { target: 'ws://localhost:4000', ws: true }`.
+- [x] Test: with `npm run dev` (service) and `npm run dev` (Vite) running, a socket to `ws://localhost:5173/ws` reaches the backend (the backend logs the connection). (3/3 passed: the socket opens through Vite, `/api` still proxies, and the app still loads.)
 
 ### Step 3: Heartbeat and clean shutdown
 - [ ] Ping every client every 10 s; one that didn't answer the last ping gets `terminate()`d (a laptop that went to sleep never says goodbye).

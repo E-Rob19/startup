@@ -8,6 +8,12 @@ export default defineConfig({
     // production, where one server on 4000 serves both.
     proxy: {
       '/api': 'http://localhost:4000',
+      // WebSocket connections need ws: true, or Vite only forwards ordinary
+      // HTTP requests and the upgrade handshake never reaches the backend.
+      '/ws': {
+        target: 'ws://localhost:4000',
+        ws: true,
+      },
     },
   },
 });
