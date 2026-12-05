@@ -157,6 +157,9 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - [x] Fix the phone layout found in step 7: give the Leaderboard's `<main>` a fixed width the way the Profile's has (`main:has(#round-history)`), so the table scrolls inside its card and feed rows wrap instead of being cut off. (Feed rows also changed from a full pill to a 1.25rem radius, so two-line rows don't look like lozenges, and long names wrap.)
 - [x] Test: desktop and phone width, light check in both windows. (17/17: newBest false/true/false for first/better/worse rounds, not in the HTTP response or MongoDB; history not highlighted; "started" is dashed and italic; the best round is highlighted with a badge; a worse round has no badge; nothing is highlighted after reopening the page; reduced motion turns off the fade and pulse; at 375px the page doesn't scroll sideways and every feed row fits. Outage 2/2: a page loaded with the server down shows the reconnect text, and the feed fills once it's back. Steps 7, 11 and 12 still pass; step 12's test was updated because live rows now also have `feed-new`.)
 
+### Extra (after step 13): Hide the sample players
+- [x] The 7 seeded sample players (frequencyfox etc.) are hidden from the leaderboard and the feed's history, but **not deleted**. `SHOW_SAMPLE_PLAYERS = false` in `service/database.js`; set it to `true` to bring them back. The filter matches each seed's exact name *and* date, so a real player with one of those names isn't hidden. (Test 4/4: neither the leaderboard nor the WebSocket history includes them; both `earshot-dev` and `earshot` still have all 7 rounds stored.)
+
 ### Step 14: Deploy
 - [ ] Check Caddy passes the upgrade through (its `reverse_proxy` does this by default, so probably nothing to change).
 - [ ] Deploy (you, by hand): `./deployService.sh -k <key> -h earshot.click -s startup`. The script's `npm install` picks up `ws`.

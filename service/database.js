@@ -66,6 +66,20 @@ const SEED_SCORES = [
   { name: 'monitor_mo', score: 689, accuracy: 0.79, avgTimeMs: 6300, date: '2026-09-08T18:22:00.000Z' },
 ];
 
+// The sample players stay in the database but are hidden from the public
+// leaderboard and the live feed's history. Set this to true to bring them back.
+const SHOW_SAMPLE_PLAYERS = false;
+
+// Matches the seed rounds exactly (name *and* date), so a real player who
+// happens to sign up as "frequencyfox" isn't hidden along with them.
+const NOT_A_SAMPLE_ROUND = {
+  $nor: SEED_SCORES.map((seed) => ({ name: seed.name, date: new Date(seed.date) })),
+};
+
+// The filter the public queries below use: everything, or everything but the
+// sample rounds.
+const publicRounds = SHOW_SAMPLE_PLAYERS ? {} : NOT_A_SAMPLE_ROUND;
+
 // Inserts the seed players only into an empty score collection, so they're
 // added once per database (on its first startup) and then are just ordinary
 // rounds. Restarting never duplicates them.
@@ -201,6 +215,8 @@ const LEADERBOARD_SIZE = 10;
 function getLeaderboard() {
   return scoreCollection
     .aggregate([
+      // 0. Leave out the hidden sample rounds (see SHOW_SAMPLE_PLAYERS).
+      { $match: publicRounds },
       // 1. Best rounds first. On a tied score, the earlier round ranks higher.
       { $sort: { score: -1, date: 1 } },
       // 2. One group per player. Because of the sort, each group's first
@@ -221,10 +237,11 @@ function getLeaderboard() {
 // The newest rounds across all players, newest first, for the live feed's
 // history (sent to each browser when its WebSocket connects). Same public
 // fields as the leaderboard: no _id, no tones. _id breaks ties between rounds
-// saved in the same millisecond, the same as getScoresByName.
+// saved in the same millisecond, the same as getScoresByName. Hidden sample
+// rounds are left out, like on the leaderboard.
 function getRecentRounds(limit) {
   return scoreCollection
-    .find({}, { sort: { date: -1, _id: -1 }, limit, projection: { _id: 0, tones: 0 } })
+    .find(publicRounds, { sort: { date: -1, _id: -1 }, limit, projection: { _id: 0, tones: 0 } })
     .toArray();
 }
 
