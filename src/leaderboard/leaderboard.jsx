@@ -1,6 +1,6 @@
 import React from 'react';
 import { getLeaderboard } from '../services/scoreService';
-import { GameEvent, GameNotifier } from '../services/gameNotifier';
+import { ConnectionStatus, GameEvent, GameNotifier } from '../services/gameNotifier';
 import { formatPercent, formatSeconds, formatWhen } from '../format';
 
 const LEADERBOARD_SIZE = 10;
@@ -24,10 +24,19 @@ function recentRounds() {
   return GameNotifier.getRecentEvents().map((event) => event.value);
 }
 
+// What the status indicator says. Reconnecting also covers "the server was
+// down when the page loaded"; either way the notifier keeps retrying.
+const STATUS_LABELS = {
+  [ConnectionStatus.Connecting]: 'Connecting…',
+  [ConnectionStatus.Open]: 'Live',
+  [ConnectionStatus.Reconnecting]: 'Reconnecting…',
+};
+
 export function Leaderboard({ userName }) {
   const [scores, setScores] = React.useState(null); // null while loading
   const [loadError, setLoadError] = React.useState('');
   const [feed, setFeed] = React.useState(() => GameNotifier.getRecentEvents());
+  const [status, setStatus] = React.useState(() => GameNotifier.getStatus());
 
   // Load the leaderboard from the server, then listen for live events.
   // Each live round is merged into the table locally (it's already saved on
@@ -39,16 +48,36 @@ export function Leaderboard({ userName }) {
     // saved while this request was on its way could otherwise be missing from
     // both the response and the live updates below. Merging a round the
     // server already counted changes nothing.
-    getLeaderboard()
-      .then((leaderboard) => {
-        if (!ignore) setScores(mergeRounds(leaderboard, recentRounds()));
-      })
-      .catch((err) => {
-        // The live feed below keeps working; only the table is missing.
-        if (!ignore) setLoadError(err.message);
-      });
+    function loadScores({ isReload }) {
+      getLeaderboard()
+        .then((leaderboard) => {
+          if (ignore) return;
+          setScores(mergeRounds(leaderboard, recentRounds()));
+          setLoadError('');
+        })
+        .catch((err) => {
+          if (ignore) return;
+          // A failed reload keeps the table we already have; only a failed
+          // first load shows the error. The live feed keeps working either way.
+          if (isReload) {
+            console.warn(`Leaderboard reload failed: ${err.message}`);
+          } else {
+            setLoadError(err.message);
+          }
+        });
+    }
+
+    loadScores({ isReload: false });
 
     function handleGameEvent(event) {
+      if (event.type === GameEvent.Connection) {
+        setStatus(event.value.status);
+        // While the socket was down, rounds may have been saved that we never
+        // heard about, and they could change the table. Fetch it fresh.
+        if (event.value.reconnected) loadScores({ isReload: true });
+        return;
+      }
+
       setFeed(GameNotifier.getRecentEvents());
       // History rounds are already saved and counted in the server's
       // leaderboard; only new rounds need merging into the table.
@@ -110,6 +139,10 @@ export function Leaderboard({ userName }) {
 
       <section id="live-updates">
         <h2>Live Standings</h2>
+        {/* role="status": screen readers announce it when it changes, without interrupting. */}
+        <p id="connection-status" className={`status-${status}`} role="status">
+          <span className="status-dot" aria-hidden="true"></span> {STATUS_LABELS[status]}
+        </p>
         {feed.length === 0 ? (
           <p>Waiting for players to finish rounds…</p>
         ) : (

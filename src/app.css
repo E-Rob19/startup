@@ -208,6 +208,29 @@ label {
   background: #fff;
 }
 
+/* WebSocket status above the feed. The words say the status; the dot's
+   color is just a quick visual cue on top. */
+#connection-status {
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #999; /* connecting */
+}
+
+.status-open .status-dot {
+  background: #1f9d55;
+}
+
+.status-reconnecting .status-dot {
+  background: #e0a100;
+}
+
 /* <main> is a flex child with auto margins, so it sizes itself to its widest
    content. On the Profile that's the history table (wider still with a tone
    breakdown open), so on a phone the whole page scrolled sideways instead of

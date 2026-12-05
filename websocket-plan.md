@@ -114,10 +114,12 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
   - **Navbar sometimes stays on "Login":** when a page loads with a valid cookie but empty localStorage, `/api/user/me` succeeds and the name is saved, but the navbar occasionally (once in several runs, only right after Vite starts) kept showing Login. It also happens on the last commit, and couldn't be reproduced on demand. Normal login and sign-up are not affected. → Look at it again in step 9, which works on login/logout.
 
 ### Step 8: Reconnecting and a status indicator
-- [ ] When the socket closes, reconnect after 1 s, then 2, 4, … up to 30 s. Reset after a successful connect.
-- [ ] The notifier reports its status (`connecting` / `open` / `closed`). The Leaderboard shows "● Live" or "Reconnecting…".
-- [ ] After a **re**connect, reload the leaderboard table, since rounds may have been missed while it was down.
-- [ ] Test: stop the backend → "Reconnecting…". Start it again → "● Live" within a few seconds, and a round finished while it was down shows up.
+- [x] When the socket closes, reconnect after 1 s, then 2, 4, … up to 30 s. Reset after a successful connect. (**Extra:** random jitter (50–100% of each wait) so every open tab doesn't reconnect at the same instant after a redeploy, and an immediate retry when the browser comes back `online` or the tab becomes visible again.)
+- [x] The notifier reports its status (~~`connecting` / `open` / `closed`~~ **`connecting` / `open` / `reconnecting`**) as a `connection` event to handlers, plus `getStatus()`. The Leaderboard shows "● Live" or "Reconnecting…". (`role="status"` so screen readers announce changes. Grey/green/amber dot, with the word always shown so color isn't the only cue.)
+- [x] After a **re**connect, reload the leaderboard table, since rounds may have been missed while it was down. (The server re-sends `history` on every connect, so missed rounds also fill into the feed, de-duplicated. A failed reload keeps the old table and logs a `console.warn`.)
+  - **Bug found by the test and fixed:** "reconnect" first meant "a connection had opened before", so a page loaded **while the server was down** never reloaded its table after the server came back (it kept showing the error). Now any open that follows a failure counts.
+- [x] Test: stop the backend → "Reconnecting…". Start it again → "● Live" within a few seconds, and a round finished while it was down shows up. (Automated with headless Edge, with the test killing and restarting the backend: 18/18 passed in 4 runs in a row. "Reconnecting…" within 200 ms of the backend dying. The table stays visible during the outage. A round saved before the page reconnected fills into the feed and table. No duplicates. Live rounds work on the new connection. A page opened during an outage shows the error, then loads by itself once the server is back. The step 7 test still passes.)
+  - Not covered by the automated test: the `online`/`visibilitychange` early retry (headless Edge can't switch tabs or Wi-Fi).
 
 ### Step 9: Reconnect when you log in or out
 - [ ] The server learns who you are only when the socket connects (step 4). So after login or logout, the notifier closes and reopens the socket, and the server sees the new cookie.
@@ -141,6 +143,7 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 ### Step 13: Feed styling
 - [ ] Different look for "started" vs "finished" events, a short highlight on rows that just arrived, the status dot, and a "new best!" badge when a round beats that player's previous best.
 - [ ] Respect `prefers-reduced-motion` for the highlight.
+- [ ] When the feed is empty *and* disconnected, don't say "Waiting for players to finish rounds…" (it isn't listening). Seen in step 8's outage screenshot.
 - [ ] Fix the phone layout found in step 7: give the Leaderboard's `<main>` a fixed width the way the Profile's has (`main:has(#round-history)`), so the table scrolls inside its card and feed rows wrap instead of being cut off.
 - [ ] Test: desktop and phone width, light check in both windows.
 

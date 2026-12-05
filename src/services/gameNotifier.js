@@ -8,13 +8,28 @@
 //
 // The browser doesn't announce its own rounds: the server does, after saving
 // them, so nobody can post a made-up result to everyone's feed.
+//
+// If the connection drops (redeploy, Wi-Fi blip, laptop asleep), it reconnects
+// by itself. Handlers also get a `connection` event whenever the status
+// changes, so pages can show it.
 
 export const GameEvent = {
   History: 'history',
   RoundFinished: 'roundFinished',
+  Connection: 'connection', // made here, not sent by the server
+};
+
+export const ConnectionStatus = {
+  Connecting: 'connecting', // the first attempt, before it has ever opened
+  Open: 'open',
+  Reconnecting: 'reconnecting', // it was lost (or never opened); retrying
 };
 
 const MAX_RECENT_EVENTS = 10;
+
+// Wait 1 s before the first retry, then 2, 4, 8, ... but never more than 30 s.
+const FIRST_RETRY_MS = 1000;
+const MAX_RETRY_MS = 30000;
 
 // Same host and port as the page, so it works in every setup:
 //   dev:        ws://localhost:5173/ws  (Vite forwards it to the backend on 4000)
@@ -38,10 +53,76 @@ function roundEvent(round) {
 class GameEventNotifier {
   events = []; // roundFinished events, newest first
   handlers = [];
+  status = ConnectionStatus.Connecting;
+  socket = null;
+  retryMs = FIRST_RETRY_MS;
+  retryTimer = null;
 
   constructor() {
-    this.socket = new WebSocket(socketUrl());
-    this.socket.onmessage = (msg) => this.receive(msg.data);
+    this.connect();
+
+    // Don't make someone wait out a 30 s backoff after their Wi-Fi comes back
+    // or they come back to the tab: try again right away.
+    window.addEventListener('online', () => this.retryNow());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.retryNow();
+    });
+  }
+
+  connect() {
+    const socket = new WebSocket(socketUrl());
+    this.socket = socket;
+
+    socket.onopen = () => {
+      this.retryMs = FIRST_RETRY_MS; // healthy again, so the next drop starts over at 1 s
+      // Any open after a failure counts, including a page whose very first
+      // attempt failed because the server was down when it loaded: its data
+      // needs (re)loading too, not just pages that had been connected before.
+      const reconnected = this.status === ConnectionStatus.Reconnecting;
+      // The server sends its history again on every connect, and addRounds
+      // skips what we already have, so rounds missed while offline fill in.
+      this.setStatus(ConnectionStatus.Open, reconnected);
+    };
+
+    socket.onmessage = (msg) => this.receive(msg.data);
+
+    // Fires after a connection closes, and also when an attempt fails (server
+    // down, or the handshake was refused). 'error' always comes with a
+    // 'close', so retrying is handled here only.
+    socket.onclose = () => {
+      if (this.socket !== socket) return; // an old socket we already replaced
+      this.socket = null;
+      this.setStatus(ConnectionStatus.Reconnecting);
+      this.scheduleRetry();
+    };
+  }
+
+  scheduleRetry() {
+    // Random "jitter" (50-100% of the delay), so after a redeploy every open
+    // tab doesn't reconnect at the exact same moment.
+    const delay = this.retryMs * (0.5 + Math.random() / 2);
+    this.retryMs = Math.min(this.retryMs * 2, MAX_RETRY_MS);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  // Skip the rest of the wait, if we're waiting to retry.
+  retryNow() {
+    if (this.retryTimer === null) return; // connected, or already trying
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.connect();
+  }
+
+  setStatus(status, reconnected = false) {
+    this.status = status;
+    this.notify({ type: GameEvent.Connection, value: { status, reconnected } });
+  }
+
+  getStatus() {
+    return this.status;
   }
 
   receive(data) {
