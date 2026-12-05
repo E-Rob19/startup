@@ -17,6 +17,18 @@ const CLOSE_GOING_AWAY = 1001;
 // login swapping a guest socket for a logged-in one) sends one update, not dozens.
 const PRESENCE_DELAY_MS = 250;
 
+// Limits on messages a browser sends us. Real ones are tiny and rare (step
+// 12's "started a round" is ~60 bytes, once per round), so these are generous
+// for players and tight for anyone trying to abuse the connection.
+const MAX_MESSAGE_BYTES = 1024; // ws closes the socket (code 1009) if exceeded
+const MIN_MESSAGE_GAP_MS = 1000; // at most one accepted message per second
+const MAX_DROPPED_IN_A_ROW = 20; // that many too-fast messages → disconnect
+const CLOSE_POLICY_VIOLATION = 1008;
+
+// What browsers may send, by message type: (ws, value) => void.
+// Anything else is ignored. Step 12 adds 'roundStarted'.
+const MESSAGE_HANDLERS = {};
+
 // Attaches a WebSocket server to the existing HTTP server, so both share the
 // same port (4000). A WebSocket starts life as an ordinary HTTP request with
 // "Upgrade: websocket" headers; Node emits those as 'upgrade' events instead
@@ -34,7 +46,9 @@ const PRESENCE_DELAY_MS = 250;
 function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
   // noServer: we decide which upgrade requests to accept, instead of ws
   // grabbing every one.
-  const socketServer = new WebSocketServer({ noServer: true });
+  // maxPayload: ws's default is 100 MB per message, which would let anyone
+  // make the server buffer huge messages in memory.
+  const socketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 
   httpServer.on('upgrade', async (req, socket, head) => {
     // Until ws takes over the socket, an error on it (say, the browser hangs
@@ -98,10 +112,59 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
     });
 
     // Without an error listener, a socket error would crash the process.
+    // (A message over maxPayload shows up here too, and ws closes the socket.)
     ws.on('error', (err) => {
-      console.error(`WebSocket error: ${err.message}`);
+      console.error(`WebSocket error (${describe(ws)}): ${err.message}`);
     });
+
+    ws.lastAcceptedAt = 0;
+    ws.droppedInARow = 0;
+    ws.on('message', (data, isBinary) => handleMessage(ws, data, isBinary));
   });
+
+  // Everything a browser sends goes through these checks, cheapest first.
+  // Nothing here throws, so a bad message can never crash the server, and
+  // nothing a browser sends is passed on to anyone as-is.
+  function handleMessage(ws, data, isBinary) {
+    // 0. Already closing (e.g. we just cut off a flooder): messages that were
+    //    on their way still arrive. Ignore them, or each one would count,
+    //    log, and close again.
+    if (ws.readyState !== WebSocket.OPEN) return;
+
+    // 1. Rate limit (before even parsing, so a flood costs us almost nothing).
+    const now = Date.now();
+    if (now - ws.lastAcceptedAt < MIN_MESSAGE_GAP_MS) {
+      ws.droppedInARow++;
+      if (ws.droppedInARow === 1) {
+        console.warn(`WebSocket: ignoring messages from ${describe(ws)} (too fast)`);
+      }
+      if (ws.droppedInARow === MAX_DROPPED_IN_A_ROW) {
+        console.warn(`WebSocket: disconnecting ${describe(ws)} (flooding)`);
+        ws.close(CLOSE_POLICY_VIOLATION, 'Too many messages');
+      }
+      return;
+    }
+    ws.lastAcceptedAt = now;
+    ws.droppedInARow = 0;
+
+    // 2. Only logged-in players may send anything. Guests can watch.
+    if (!ws.userName) return;
+
+    // 3. Text JSON only, shaped { type, value }.
+    if (isBinary) return;
+    let message;
+    try {
+      message = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+    if (message === null || typeof message !== 'object' || typeof message.type !== 'string') return;
+
+    // 4. Only known types. Object.hasOwn so names like "toString" or
+    //    "__proto__" can't reach built-in object properties.
+    if (!Object.hasOwn(MESSAGE_HANDLERS, message.type)) return;
+    MESSAGE_HANDLERS[message.type](ws, message.value);
+  }
 
   // Heartbeat. A laptop that goes to sleep or loses Wi-Fi never sends a
   // goodbye, so its socket would sit in `clients` forever. Every HEARTBEAT_MS,
