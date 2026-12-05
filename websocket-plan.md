@@ -162,8 +162,8 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 
 ### Step 14: Deploy
 - [x] Check Caddy passes the upgrade through (its `reverse_proxy` does this by default, so probably nothing to change). (Nothing to change: Caddy v2 forwards upgrades and keeps the original `Host` header, which the Origin check compares against. Checked locally with a production-style run, with Express serving the built app and `/ws` on one port and no Vite (8/8): a handshake with the live site's Host + `https://` Origin is accepted, another Origin gets 403, and "started", finished rounds, the table, the online count and sign-up all work. The deploy script copies `service/*.js` (including `peerProxy.js`) and `package*.json` (with `ws` and `cookie`). Before the deploy, the live `/ws` answered 200 with the app's HTML; after it, it should answer 101.)
-- [ ] Deploy (you, by hand): `./deployService.sh -k <key> -h earshot.click -s startup`. The script's `npm install` picks up `ws`.
-- [ ] Test on the live site (https://startup.earshot.click): your laptop and your phone on two accounts. Rounds and "started a round" show up on the other device live. `pm2 restart startup` → both show "Reconnecting…" then "● Live".
+- [x] Deploy (you, by hand): `./deployService.sh -k <key> -h earshot.click -s startup`. The script's `npm install` picks up `ws`.
+- [x] Test on the live site (https://startup.earshot.click): your laptop and your phone on two accounts. Rounds and "started a round" show up on the other device live. `pm2 restart startup` → both show "Reconnecting…" then "● Live". (You tested it on two devices: "looking good". From here, as a guest: `wss://startup.earshot.click/ws` answers 101, `history` arrives with 4 real rounds and no sample players, `presence` arrives, and a connection from another Origin gets 403.)
 
 ### Step 15: Write-up
 - [ ] Final explanations update (wrap-up with the rubric mapping and a summary of plan changes).
