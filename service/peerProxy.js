@@ -1,4 +1,4 @@
-const { WebSocketServer } = require('ws');
+const { WebSocketServer, WebSocket } = require('ws');
 const cookie = require('cookie');
 
 // The only path that accepts WebSocket connections. Like /api, it keeps the
@@ -22,7 +22,8 @@ const CLOSE_GOING_AWAY = 1001;
 //   findUserByToken  async (token) => user or null. index.js passes its
 //                    findUser, so the "plain strings only" rule lives in one place.
 //
-// Returns { close }, used by the shutdown code in index.js.
+// Returns { broadcast, close }: broadcast is how index.js announces events,
+// and close is used by its shutdown code.
 function peerProxy(httpServer, { cookieName, findUserByToken }) {
   // noServer: we decide which upgrade requests to accept, instead of ws
   // grabbing every one.
@@ -120,7 +121,22 @@ function peerProxy(httpServer, { cookieName, findUserByToken }) {
     socketServer.close();
   }
 
-  return { close };
+  // Sends one event to every connected browser, as JSON:
+  //   { type: 'roundFinished', value: { ... }, time: '2026-12-05T...' }
+  // Only the server calls this, with data it produced itself (e.g. a round it
+  // just scored and saved), so browsers can't announce made-up results.
+  function broadcast(type, value) {
+    const message = JSON.stringify({ type, value, time: new Date().toISOString() });
+    socketServer.clients.forEach((ws) => {
+      // A socket that's mid-close is still in `clients` for a moment;
+      // sending to it would just fail.
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+
+  return { broadcast, close };
 }
 
 // Cross-site WebSocket hijacking guard. A page on another site can open a

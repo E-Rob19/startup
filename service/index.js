@@ -157,7 +157,14 @@ apiRouter.post('/score', verifyAuth, async (req, res) => {
   });
 
   // Same shape as before (no _id, no tones), so the Game page is unchanged.
-  res.send({ ...entry, date: date.toISOString() });
+  const saved = { ...entry, date: date.toISOString() };
+
+  // Tell every open Leaderboard. This happens only after the save succeeded,
+  // and uses the server's own entry, so the live feed shows exactly what the
+  // leaderboard will. (If addScore threw, we never get here.)
+  socketServer?.broadcast('roundFinished', saved);
+
+  res.send(saved);
 });
 
 // Unknown /api path: answer with a JSON 404. Without this, the request would

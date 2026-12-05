@@ -91,9 +91,10 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - [x] Test (scripted): with a valid cookie the server knows the name. Without one it's a guest. A forged `j:{"$ne":null}` cookie is a guest. A wrong `Origin` is refused. (15/15 passed, plus: other sites, a sibling subdomain, a different port, and `Origin: null` → 403; old cookie after logout → guest; test user deleted afterward. Through Vite, a page on `localhost:5173` is allowed, since Vite passes `Host` through unchanged (2/2). DB down → 503 with a cookie, guest still opens (2/2). Steps 1 and 3 tests still pass.)
 
 ### Step 5: The server broadcasts finished rounds
-- [ ] `peerProxy` exports `broadcast(type, value)`, which sends to every open socket.
-- [ ] `POST /api/score` calls `broadcast('roundFinished', entry)` **after** the round is saved, with the server's own entry (no `tones`, no `_id`).
-- [ ] Test (scripted): two sockets open, one player posts a round over HTTP → both sockets get the same `roundFinished` with the server-computed score. A rejected round (400/401) broadcasts nothing.
+- [x] `peerProxy` exports `broadcast(type, value)`, which sends to every open socket. (It's returned next to `close`. The JSON is built once and sent only to sockets whose `readyState` is `OPEN`.)
+- [x] `POST /api/score` calls `broadcast('roundFinished', entry)` **after** the round is saved, with the server's own entry (no `tones`, no `_id`). (The same `saved` object as the HTTP response.)
+- [x] Test (scripted): two sockets open, one player posts a round over HTTP → both sockets get the same `roundFinished` with the server-computed score. A rejected round (400/401) broadcasts nothing. (16/16 passed. The request also included `score: 1000, name: 'frequencyfox'`, and both were ignored. The test user and round were deleted afterward. The step 3 shutdown test still passes.)
+- The frontend still uses the mock until step 7, so the app works the same at this commit. Real broadcasts are just going out with no page listening yet.
 
 ### Step 6: History when you connect
 - [ ] `database.js`: `getRecentRounds(limit)`, the newest rounds across all players (no `_id`/`tones`), plus a `{ date: -1 }` index.
