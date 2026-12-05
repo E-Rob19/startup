@@ -20,8 +20,11 @@ function mergeRounds(rows, rounds) {
     .slice(0, LEADERBOARD_SIZE);
 }
 
+// The finished rounds in the feed (not "started a round" events, which have no score).
 function recentRounds() {
-  return GameNotifier.getRecentEvents().map((event) => event.value);
+  return GameNotifier.getRecentEvents()
+    .filter((event) => event.type === GameEvent.RoundFinished)
+    .map((event) => event.value);
 }
 
 // What the status indicator says. Reconnecting also covers "the server was
@@ -168,12 +171,18 @@ export function Leaderboard({ userName }) {
           <p>Waiting for players to finish rounds…</p>
         ) : (
           <ul id="live-feed">
-            {feed.map((event) => (
-              <li key={`${event.time}-${event.value.name}`}>
-                <strong>{event.value.name === userName ? 'You' : event.value.name}</strong> finished a round
-                with a score of {event.value.score}. <small>{formatWhen(event.time)}</small>
-              </li>
-            ))}
+            {feed.map((event) => {
+              const who = event.value.name === userName ? 'You' : event.value.name;
+              return (
+                <li key={`${event.type}-${event.time}-${event.value.name}`} className={`feed-${event.type}`}>
+                  <strong>{who}</strong>{' '}
+                  {event.type === GameEvent.RoundStarted
+                    ? 'started a round…'
+                    : `finished a round with a score of ${event.value.score}.`}{' '}
+                  <small>{formatWhen(event.time)}</small>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

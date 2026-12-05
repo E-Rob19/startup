@@ -7,9 +7,13 @@
 //                  the server just scored and saved
 //   presence       value: { online: 3 }, how many people are connected (sent
 //                  shortly after anyone connects or disconnects)
+//   roundStarted   value: { name }, another player just started a round
 //
-// The browser doesn't announce its own rounds: the server does, after saving
-// them, so nobody can post a made-up result to everyone's feed.
+// The only thing the browser sends is { type: 'roundStarted' } when a
+// logged-in player starts a round (see send). It doesn't announce its own
+// results: the server does, after saving them, so nobody can post a made-up
+// result to everyone's feed. Even for roundStarted, the server attaches the
+// name itself.
 //
 // If the connection drops (redeploy, Wi-Fi blip, laptop asleep), it reconnects
 // by itself. Handlers also get a `connection` event whenever the status
@@ -18,6 +22,7 @@
 export const GameEvent = {
   History: 'history',
   RoundFinished: 'roundFinished',
+  RoundStarted: 'roundStarted',
   Presence: 'presence',
   Connection: 'connection', // made here, not sent by the server
 };
@@ -42,9 +47,16 @@ function socketUrl() {
   return `${protocol}://${window.location.host}/ws`;
 }
 
-// A round has no id on the wire; its player plus the exact save time is unique enough.
-function roundKey(round) {
-  return `${round.name}|${round.date}`;
+// Feed events have no id on the wire; kind + player + exact time is unique
+// enough. (A finished round's time is its save date, see roundEvent.)
+function eventKey(event) {
+  return `${event.type}|${event.value.name}|${event.time}`;
+}
+
+// Newest first, at most MAX_RECENT_EVENTS. ISO date strings sort correctly as
+// plain text.
+function newestFirst(events) {
+  return events.sort((a, b) => b.time.localeCompare(a.time)).slice(0, MAX_RECENT_EVENTS);
 }
 
 // A round as a feed event. Its time is when the round was saved (not when the
@@ -54,7 +66,7 @@ function roundEvent(round) {
 }
 
 class GameEventNotifier {
-  events = []; // roundFinished events, newest first
+  events = []; // roundFinished and roundStarted events, newest first
   handlers = [];
   status = ConnectionStatus.Connecting;
   online = null; // people online, from the server's last presence message
@@ -189,23 +201,41 @@ class GameEventNotifier {
     } else if (message.type === GameEvent.Presence && Number.isInteger(message.value?.online)) {
       this.online = message.value.online;
       this.notify(message);
+    } else if (message.type === GameEvent.RoundStarted && typeof message.value?.name === 'string') {
+      const event = { type: GameEvent.RoundStarted, value: { name: message.value.name }, time: message.time };
+      this.events = newestFirst([event, ...this.events]);
+      this.notify(event);
     }
     // Unknown types are ignored, so an older page keeps working if the server
     // starts sending new kinds of messages.
   }
 
-  // Adds rounds to the recent list, skipping ones already there.
+  // Adds finished rounds to the recent list, skipping ones already there.
   // Returns true if anything new was added.
   addRounds(rounds) {
-    const known = new Set(this.events.map((event) => roundKey(event.value)));
-    const fresh = rounds.filter((round) => !known.has(roundKey(round)));
+    const known = new Set(this.events.map(eventKey));
+    const fresh = rounds.map(roundEvent).filter((event) => !known.has(eventKey(event)));
     if (fresh.length === 0) return false;
 
-    this.events = [...this.events, ...fresh.map(roundEvent)]
-      // ISO date strings sort correctly as plain text; newest first.
-      .sort((a, b) => b.time.localeCompare(a.time))
-      .slice(0, MAX_RECENT_EVENTS);
+    // A player's "started a round…" is replaced by their result once it
+    // arrives, so the 10 feed slots aren't spent on stale "started" lines.
+    const finishedAfterStart = (started) =>
+      fresh.some((done) => done.value.name === started.value.name && done.time >= started.time);
+    const kept = this.events.filter(
+      (event) => event.type !== GameEvent.RoundStarted || !finishedAfterStart(event),
+    );
+
+    this.events = newestFirst([...kept, ...fresh]);
     return true;
+  }
+
+  // Sends a message to the server, if connected. Only used for
+  // { type: 'roundStarted' } right now; it's a "nice to have" announcement,
+  // so if the socket is down it's simply skipped rather than queued.
+  send(type, value) {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type, value }));
+    }
   }
 
   notify(event) {

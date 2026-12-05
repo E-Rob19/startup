@@ -25,9 +25,6 @@ const MIN_MESSAGE_GAP_MS = 1000; // at most one accepted message per second
 const MAX_DROPPED_IN_A_ROW = 20; // that many too-fast messages → disconnect
 const CLOSE_POLICY_VIOLATION = 1008;
 
-// What browsers may send, by message type: (ws, value) => void.
-// Anything else is ignored. Step 12 adds 'roundStarted'.
-const MESSAGE_HANDLERS = {};
 
 // Attaches a WebSocket server to the existing HTTP server, so both share the
 // same port (4000). A WebSocket starts life as an ordinary HTTP request with
@@ -162,9 +159,22 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
 
     // 4. Only known types. Object.hasOwn so names like "toString" or
     //    "__proto__" can't reach built-in object properties.
-    if (!Object.hasOwn(MESSAGE_HANDLERS, message.type)) return;
-    MESSAGE_HANDLERS[message.type](ws, message.value);
+    if (!Object.hasOwn(messageHandlers, message.type)) return;
+    messageHandlers[message.type](ws, message.value);
   }
+
+  // What browsers may send, by message type: (ws, value) => void. Anything
+  // else is ignored. Every handler builds its own outgoing message from what
+  // the server knows; nothing from the browser's message is passed along.
+  const messageHandlers = {
+    // A logged-in player started a round. Tell everyone else. The name is the
+    // one the server attached to this socket at the handshake (step 4), never
+    // anything from the message, so nobody can announce as someone else.
+    // `value` isn't used at all.
+    roundStarted(ws) {
+      broadcast('roundStarted', { name: ws.userName }, { except: ws });
+    },
+  };
 
   // Heartbeat. A laptop that goes to sleep or loses Wi-Fi never sends a
   // goodbye, so its socket would sit in `clients` forever. Every HEARTBEAT_MS,
@@ -247,12 +257,13 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
   //   { type: 'roundFinished', value: { ... }, time: '2026-12-05T...' }
   // Only the server calls this, with data it produced itself (e.g. a round it
   // just scored and saved), so browsers can't announce made-up results.
-  function broadcast(type, value) {
+  // `except`: one socket to leave out (the one the event came from).
+  function broadcast(type, value, { except } = {}) {
     const message = makeMessage(type, value);
     socketServer.clients.forEach((ws) => {
       // A socket that's mid-close is still in `clients` for a moment;
       // sending to it would just fail.
-      if (ws.readyState === WebSocket.OPEN) {
+      if (ws !== except && ws.readyState === WebSocket.OPEN) {
         ws.send(message);
       }
     });

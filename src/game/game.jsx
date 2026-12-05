@@ -4,6 +4,7 @@ import { AuthState } from '../login/authState';
 import { playTone, randomFrequency, stopTone } from './audio';
 import { ACCURACY_WEIGHT, MAX_SCORE, SPEED_WEIGHT, scoreRound } from './scoring';
 import { saveScore, UnauthorizedError } from '../services/scoreService';
+import { GameEvent, GameNotifier } from '../services/gameNotifier';
 import { formatPercent, formatSeconds } from '../format';
 import { ToneTable } from './toneTable';
 
@@ -193,6 +194,13 @@ export function Game({ userName, authState, onSessionExpired }) {
     setToneIndex(0);
     setPhase('inRound');
     startTone(newTargets[0]);
+
+    // Let everyone watching the Leaderboard know. Guests' rounds aren't
+    // saved, so there's nothing to announce for them (and the server would
+    // ignore a guest's message anyway). The server adds the name itself.
+    if (authState === AuthState.Authenticated) {
+      GameNotifier.send(GameEvent.RoundStarted);
+    }
   }
 
   function recordGuess(timeMs, timedOut) {
