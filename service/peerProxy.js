@@ -1,4 +1,5 @@
 const { WebSocketServer } = require('ws');
+const cookie = require('cookie');
 
 // The only path that accepts WebSocket connections. Like /api, it keeps the
 // socket's URL from ever clashing with a frontend route.
@@ -16,13 +17,23 @@ const CLOSE_GOING_AWAY = 1001;
 // "Upgrade: websocket" headers; Node emits those as 'upgrade' events instead
 // of passing them to Express.
 //
+// Options:
+//   cookieName       the auth cookie's name ('token')
+//   findUserByToken  async (token) => user or null. index.js passes its
+//                    findUser, so the "plain strings only" rule lives in one place.
+//
 // Returns { close }, used by the shutdown code in index.js.
-function peerProxy(httpServer) {
+function peerProxy(httpServer, { cookieName, findUserByToken }) {
   // noServer: we decide which upgrade requests to accept, instead of ws
   // grabbing every one.
   const socketServer = new WebSocketServer({ noServer: true });
 
-  httpServer.on('upgrade', (req, socket, head) => {
+  httpServer.on('upgrade', async (req, socket, head) => {
+    // Until ws takes over the socket, an error on it (say, the browser hangs
+    // up mid-handshake) has no listener and would crash the server.
+    const onSocketError = (err) => console.error(`WebSocket handshake error: ${err.message}`);
+    socket.on('error', onSocketError);
+
     // req.url includes any query string; only the path matters here.
     const { pathname } = new URL(req.url, 'http://localhost');
     if (pathname !== WS_PATH) {
@@ -31,15 +42,36 @@ function peerProxy(httpServer) {
       return;
     }
 
+    if (!isSameOrigin(req)) {
+      return refuse(socket, 403, 'Forbidden');
+    }
+
+    // Who is this? The browser sends its cookies with the handshake, just like
+    // any request. cookie-parser only runs for Express requests, and an upgrade
+    // never reaches Express, so the header is parsed here.
+    let userName = null; // null = guest
+    try {
+      const token = cookie.parse(req.headers.cookie ?? '')[cookieName];
+      const user = await findUserByToken(token);
+      userName = user?.userName ?? null;
+    } catch (err) {
+      // Can't check the cookie (Atlas unreachable). Refuse rather than quietly
+      // treating a logged-in player as a guest; the browser can try again.
+      console.error(`WebSocket login check failed: ${err.name}: ${err.message}`);
+      return refuse(socket, 503, 'Service Unavailable');
+    }
+
     // Finish the handshake (send "101 Switching Protocols"), then treat it as
-    // a new connection.
+    // a new connection. ws adds its own error listener from here on.
     socketServer.handleUpgrade(req, socket, head, (ws) => {
+      socket.removeListener('error', onSocketError);
+      ws.userName = userName;
       socketServer.emit('connection', ws, req);
     });
   });
 
   socketServer.on('connection', (ws) => {
-    console.log(`WebSocket connected (${socketServer.clients.size} open)`);
+    console.log(`WebSocket connected: ${describe(ws)} (${socketServer.clients.size} open)`);
 
     // Every connection starts out alive; each pong (the browser's automatic
     // reply to our ping) marks it alive again.
@@ -49,7 +81,7 @@ function peerProxy(httpServer) {
     });
 
     ws.on('close', () => {
-      console.log(`WebSocket disconnected (${socketServer.clients.size} open)`);
+      console.log(`WebSocket disconnected: ${describe(ws)} (${socketServer.clients.size} open)`);
     });
 
     // Without an error listener, a socket error would crash the process.
@@ -89,6 +121,34 @@ function peerProxy(httpServer) {
   }
 
   return { close };
+}
+
+// Cross-site WebSocket hijacking guard. A page on another site can open a
+// WebSocket to us, and the browser would send our cookie along with it.
+// (sameSite: 'strict' doesn't fully cover this: simon.earshot.click counts
+// as the "same site" as startup.earshot.click.) Browsers always send an
+// Origin header on a WebSocket handshake that a page can't fake, so only
+// accept pages whose origin is the host they're connecting to.
+//
+// No Origin at all means a non-browser client (like a test script). Those
+// can't borrow anyone's cookies, so they're let through.
+function isSameOrigin(req) {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false; // unparseable Origin, e.g. "null" from a sandboxed page
+  }
+}
+
+// Refuse a handshake with a plain HTTP error, then hang up.
+function refuse(socket, status, message) {
+  socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\n\r\n`);
+}
+
+function describe(ws) {
+  return ws.userName ?? 'guest';
 }
 
 module.exports = { peerProxy };

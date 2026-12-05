@@ -84,10 +84,11 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
   - Heartbeat (scripted, ~25 s): a client with `autoPong: false` was dropped at ~19.5 s (2nd heartbeat), and a normal client was pinged twice and stayed open. (8/8 passed across both tests.)
 
 ### Step 4: Know who is connected
-- [ ] During the upgrade, read the `token` cookie from the request headers (`cookie-parser` doesn't run on upgrades, so parse it with the `cookie` package) and look it up with `DB.getUserByToken`. Only plain strings, the same rule as `findUser`.
-- [ ] Logged-in sockets get `socket.userName`. **Guests can still connect** (they can see the leaderboard, so they can see the feed), they just can't send anything.
-- [ ] Check the `Origin` header matches the site, so another website can't open a socket as your logged-in user.
-- [ ] Test (scripted): with a valid cookie the server knows the name. Without one it's a guest. A forged `j:{"$ne":null}` cookie is a guest. A wrong `Origin` is refused.
+- [x] During the upgrade, read the `token` cookie from the request headers (`cookie-parser` doesn't run on upgrades, so parse it with the `cookie` package) and look it up with `DB.getUserByToken`. Only plain strings, the same rule as `findUser`. (`cookie@^0.7.2` added as a direct dependency, the same version Express already uses. `index.js` passes its own `findUser` into `peerProxy`, so the string rule lives in one place.)
+- [x] Logged-in sockets get `socket.userName`. **Guests can still connect** (they can see the leaderboard, so they can see the feed), they just can't send anything. (Sending is steps 11–12. The log now says who connected: `WebSocket connected: emma (1 open)` / `guest`.)
+- [x] Check the `Origin` header matches the site, so another website can't open a socket as your logged-in user. (Origin's host must equal the request's `Host`, otherwise 403. No Origin at all, as with a test script, is allowed: only browsers carry someone's cookies.)
+- [x] **Extra:** if the database can't be reached to check the cookie, the handshake is refused with **503** instead of quietly treating a logged-in player as a guest. Guests don't need the database, so they still connect.
+- [x] Test (scripted): with a valid cookie the server knows the name. Without one it's a guest. A forged `j:{"$ne":null}` cookie is a guest. A wrong `Origin` is refused. (15/15 passed, plus: other sites, a sibling subdomain, a different port, and `Origin: null` → 403; old cookie after logout → guest; test user deleted afterward. Through Vite, a page on `localhost:5173` is allowed, since Vite passes `Host` through unchanged (2/2). DB down → 503 with a cookie, guest still opens (2/2). Steps 1 and 3 tests still pass.)
 
 ### Step 5: The server broadcasts finished rounds
 - [ ] `peerProxy` exports `broadcast(type, value)`, which sends to every open socket.

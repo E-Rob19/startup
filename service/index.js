@@ -246,7 +246,10 @@ DB.connect(dbName)
       console.log(`EarShot service listening on port ${port}`);
     });
     // WebSockets share the HTTP server's port, on the /ws path.
-    socketServer = peerProxy(httpServer);
+    socketServer = peerProxy(httpServer, {
+      cookieName: AUTH_COOKIE_NAME,
+      findUserByToken: (token) => findUser('token', token),
+    });
   })
   .catch((err) => {
     console.error(`Unable to connect to MongoDB (${dbName}): ${err.message}`);
