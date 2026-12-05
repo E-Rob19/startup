@@ -32,11 +32,18 @@ const STATUS_LABELS = {
   [ConnectionStatus.Reconnecting]: 'Reconnecting…',
 };
 
+// The count includes you, so 1 means nobody else is here right now.
+function formatOnline(count) {
+  if (count <= 1) return 'just you here';
+  return `${count} people online`;
+}
+
 export function Leaderboard({ userName }) {
   const [scores, setScores] = React.useState(null); // null while loading
   const [loadError, setLoadError] = React.useState('');
   const [feed, setFeed] = React.useState(() => GameNotifier.getRecentEvents());
   const [status, setStatus] = React.useState(() => GameNotifier.getStatus());
+  const [online, setOnline] = React.useState(() => GameNotifier.getOnline());
 
   // Load the leaderboard from the server, then listen for live events.
   // Each live round is merged into the table locally (it's already saved on
@@ -70,8 +77,13 @@ export function Leaderboard({ userName }) {
     loadScores({ isReload: false });
 
     function handleGameEvent(event) {
+      if (event.type === GameEvent.Presence) {
+        setOnline(event.value.online);
+        return;
+      }
       if (event.type === GameEvent.Connection) {
         setStatus(event.value.status);
+        setOnline(GameNotifier.getOnline()); // cleared while disconnected
         // While the socket was down, rounds may have been saved that we never
         // heard about, and they could change the table. Fetch it fresh.
         if (event.value.reconnected) loadScores({ isReload: true });
@@ -89,6 +101,14 @@ export function Leaderboard({ userName }) {
     }
 
     GameNotifier.addHandler(handleGameEvent);
+    // The initial state above was read during the first render, but effects
+    // run after rendering. Anything that happened in between (the socket
+    // opening, the history or an online count arriving) was announced before
+    // this handler existed, so catch up on the notifier's current state now.
+    setStatus(GameNotifier.getStatus());
+    setOnline(GameNotifier.getOnline());
+    setFeed(GameNotifier.getRecentEvents());
+
     return () => {
       ignore = true;
       GameNotifier.removeHandler(handleGameEvent);
@@ -142,6 +162,7 @@ export function Leaderboard({ userName }) {
         {/* role="status": screen readers announce it when it changes, without interrupting. */}
         <p id="connection-status" className={`status-${status}`} role="status">
           <span className="status-dot" aria-hidden="true"></span> {STATUS_LABELS[status]}
+          {online !== null && <span id="online-count"> · {formatOnline(online)}</span>}
         </p>
         {feed.length === 0 ? (
           <p>Waiting for players to finish rounds…</p>

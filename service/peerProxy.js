@@ -12,6 +12,11 @@ const HEARTBEAT_MS = 10000;
 // or restarting), as opposed to an error.
 const CLOSE_GOING_AWAY = 1001;
 
+// After a connect or disconnect, wait this long before announcing the online
+// count, so a burst of changes (every tab reconnecting after a redeploy, or a
+// login swapping a guest socket for a logged-in one) sends one update, not dozens.
+const PRESENCE_DELAY_MS = 250;
+
 // Attaches a WebSocket server to the existing HTTP server, so both share the
 // same port (4000). A WebSocket starts life as an ordinary HTTP request with
 // "Upgrade: websocket" headers; Node emits those as 'upgrade' events instead
@@ -77,6 +82,7 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
     console.log(`WebSocket connected: ${describe(ws)} (${socketServer.clients.size} open)`);
 
     sendHistory(ws);
+    schedulePresence();
 
     // Every connection starts out alive; each pong (the browser's automatic
     // reply to our ping) marks it alive again.
@@ -87,6 +93,8 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
 
     ws.on('close', () => {
       console.log(`WebSocket disconnected: ${describe(ws)} (${socketServer.clients.size} open)`);
+      // ws has already removed it from `clients` by now.
+      schedulePresence();
     });
 
     // Without an error listener, a socket error would crash the process.
@@ -112,7 +120,34 @@ function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
 
   // For shutdown: stop the heartbeat and close every connection. Open sockets
   // would otherwise keep httpServer.close() from ever finishing.
+  // Online count. Everyone gets { type: 'presence', value: { online: 3 } }.
+  let presenceTimer = null;
+  let closing = false;
+
+  function schedulePresence() {
+    if (closing || presenceTimer) return; // one is already on its way
+    presenceTimer = setTimeout(() => {
+      presenceTimer = null;
+      broadcast('presence', { online: countOnline() });
+    }, PRESENCE_DELAY_MS);
+  }
+
+  // People, not connections: someone logged in with three tabs open counts
+  // once. Guests can't be told apart, so each guest connection counts as one.
+  function countOnline() {
+    const names = new Set();
+    let guests = 0;
+    socketServer.clients.forEach((ws) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (ws.userName) names.add(ws.userName);
+      else guests++;
+    });
+    return names.size + guests;
+  }
+
   function close() {
+    closing = true; // the closes below shouldn't announce anything
+    clearTimeout(presenceTimer);
     clearInterval(heartbeat);
     socketServer.clients.forEach((ws) => {
       // A proper close frame first, so the browser knows the server is going

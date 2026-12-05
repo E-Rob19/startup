@@ -5,6 +5,8 @@
 //   history        value: the most recent rounds, newest first (sent once, on connect)
 //   roundFinished  value: { name, score, accuracy, avgTimeMs, date }, a round
 //                  the server just scored and saved
+//   presence       value: { online: 3 }, how many people are connected (sent
+//                  shortly after anyone connects or disconnects)
 //
 // The browser doesn't announce its own rounds: the server does, after saving
 // them, so nobody can post a made-up result to everyone's feed.
@@ -16,6 +18,7 @@
 export const GameEvent = {
   History: 'history',
   RoundFinished: 'roundFinished',
+  Presence: 'presence',
   Connection: 'connection', // made here, not sent by the server
 };
 
@@ -54,6 +57,7 @@ class GameEventNotifier {
   events = []; // roundFinished events, newest first
   handlers = [];
   status = ConnectionStatus.Connecting;
+  online = null; // people online, from the server's last presence message
   socket = null;
   retryMs = FIRST_RETRY_MS;
   retryTimer = null;
@@ -67,6 +71,25 @@ class GameEventNotifier {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.retryNow();
     });
+
+    // Leaving the site. Browsers may keep the page frozen in memory (the
+    // back/forward cache, so Back is instant) instead of unloading it. A frozen
+    // page neither closes its socket nor answers the server's pings, so it would
+    // keep counting as online until the heartbeat gave up on it (~20-30 s).
+    // Close it ourselves, and reconnect if the page is brought back.
+    window.addEventListener('pagehide', () => this.disconnect());
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) this.reconnect(); // restored from that cache
+    });
+  }
+
+  // Close on purpose: no retry. (reconnect() is how to come back.)
+  disconnect() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    const old = this.socket;
+    this.socket = null; // so its close event doesn't schedule a retry
+    old?.close(1000, 'Page closed');
   }
 
   connect() {
@@ -114,13 +137,9 @@ class GameEventNotifier {
   // carries the old identity. authService calls this once the server has
   // changed the cookie.
   reconnect() {
-    clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    const old = this.socket;
-    // Forget the old socket first, so its close event (the stale-socket check
-    // in onclose) doesn't schedule a retry of its own.
-    this.socket = null;
-    old?.close(1000, 'Login changed'); // 1000 = normal closure
+    // disconnect() forgets the old socket before closing it, so its close
+    // event (the stale-socket check in onclose) doesn't schedule a retry.
+    this.disconnect();
     this.retryMs = FIRST_RETRY_MS;
     this.setStatus(ConnectionStatus.Connecting);
     this.connect();
@@ -136,11 +155,19 @@ class GameEventNotifier {
 
   setStatus(status, reconnected = false) {
     this.status = status;
+    // Without a connection we don't know who's online; the server sends a
+    // fresh count soon after the next connection opens.
+    if (status !== ConnectionStatus.Open) this.online = null;
     this.notify({ type: GameEvent.Connection, value: { status, reconnected } });
   }
 
   getStatus() {
     return this.status;
+  }
+
+  // How many people are online (including you), or null if not known right now.
+  getOnline() {
+    return this.online;
   }
 
   receive(data) {
@@ -159,6 +186,9 @@ class GameEventNotifier {
       if (this.addRounds([message.value])) {
         this.notify(roundEvent(message.value));
       }
+    } else if (message.type === GameEvent.Presence && Number.isInteger(message.value?.online)) {
+      this.online = message.value.online;
+      this.notify(message);
     }
     // Unknown types are ignored, so an older page keeps working if the server
     // starts sending new kinds of messages.

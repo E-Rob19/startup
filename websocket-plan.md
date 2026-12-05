@@ -128,9 +128,13 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - Not handled: a session that expires on the server while the socket is open (now rare, since tokens are stored in MongoDB). The socket keeps its old name until the next reconnect.
 
 ### Step 10: Players online
-- [ ] Server broadcasts `presence` with the number of open connections whenever one opens or closes.
-- [ ] The Leaderboard shows "3 people online" next to the status.
-- [ ] Test: open and close windows and watch the count change in each.
+- [x] Server broadcasts `presence` with the number of ~~open connections~~ **people** whenever one opens or closes. (A logged-in player with several tabs counts once. Each guest connection counts as one, since guests can't be told apart. Changes are grouped for 250 ms, so a burst (everyone reconnecting after a redeploy) sends one update instead of one per connection. Nothing is announced during shutdown.)
+- [x] The Leaderboard shows "3 people online" next to the status. ("Live · 3 people online", or "Live · just you here" for 1, since the count includes you. Hidden while disconnected.)
+- [x] Test: open and close windows and watch the count change in each. (Server test 10/10: 1 → 2 guests → the same player in 2 tabs makes 3, not 4 → a burst of 10 makes 13 with **1** update → counts back down as sockets close. Browser test 9/9: alone → 2 → 3 (someone on the Play page counts too, since the socket is app-wide) → back to 1 → hidden while the server is down → back when it returns. Steps 3, 5, 7, 8, 9 still pass. The step 8 test was updated for the new status text.)
+- **Two bugs found by the browser test and fixed:**
+  - **Leaderboard subscribe race (since step 8):** the page read the notifier's status during its first render but subscribed in `useEffect`, which runs *after* rendering. If the socket opened in between, the "open" event went to nobody and the page showed "Connecting…" forever (the same gap could also miss the history). It now re-reads status, count, and feed right after subscribing.
+  - **People who left kept counting for ~30 s:** leaving the site (or the tab navigating elsewhere) didn't close the socket, because the browser froze the page in its **back/forward cache** instead of unloading it. The socket was only dropped by the heartbeat. Now `pagehide` closes the socket, and `pageshow` (when restored from that cache) reconnects. Leaving updates everyone's count within a second.
+- Shutdown timing check: shutdown took ~240 ms instead of ~20 ms when SIGINT arrived right after two sockets connected. That was `DB.close()` letting their in-flight history queries finish, not the presence timer: with a 1.5 s pause first, it was back to 19–37 ms.
 
 ### Step 11: Protect the server from bad messages
 - [ ] `maxPayload` (1 KB is plenty), `JSON.parse` inside `try/catch`, ignore unknown types, ignore anything from guests, and at most one message per second per socket.
