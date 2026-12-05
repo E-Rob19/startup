@@ -21,10 +21,12 @@ const CLOSE_GOING_AWAY = 1001;
 //   cookieName       the auth cookie's name ('token')
 //   findUserByToken  async (token) => user or null. index.js passes its
 //                    findUser, so the "plain strings only" rule lives in one place.
+//   getHistory       async () => the most recent rounds, newest first. Sent to
+//                    each browser when it connects, so its feed isn't empty.
 //
 // Returns { broadcast, close }: broadcast is how index.js announces events,
 // and close is used by its shutdown code.
-function peerProxy(httpServer, { cookieName, findUserByToken }) {
+function peerProxy(httpServer, { cookieName, findUserByToken, getHistory }) {
   // noServer: we decide which upgrade requests to accept, instead of ws
   // grabbing every one.
   const socketServer = new WebSocketServer({ noServer: true });
@@ -74,6 +76,8 @@ function peerProxy(httpServer, { cookieName, findUserByToken }) {
   socketServer.on('connection', (ws) => {
     console.log(`WebSocket connected: ${describe(ws)} (${socketServer.clients.size} open)`);
 
+    sendHistory(ws);
+
     // Every connection starts out alive; each pong (the browser's automatic
     // reply to our ping) marks it alive again.
     ws.isAlive = true;
@@ -121,12 +125,32 @@ function peerProxy(httpServer, { cookieName, findUserByToken }) {
     socketServer.close();
   }
 
+  // Sends just this browser the recent rounds: { type: 'history', value: [...] }.
+  // It's in `clients` already, so a round finished while the query runs is
+  // broadcast to it too, and may also be in the history. The frontend
+  // de-duplicates (step 7).
+  async function sendHistory(ws) {
+    let rounds;
+    try {
+      rounds = await getHistory();
+    } catch (err) {
+      // Not worth dropping the connection over: live events still work,
+      // the feed just starts empty.
+      console.error(`Couldn't load feed history: ${err.name}: ${err.message}`);
+      return;
+    }
+    // The browser may have left while the query ran.
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(makeMessage('history', rounds));
+    }
+  }
+
   // Sends one event to every connected browser, as JSON:
   //   { type: 'roundFinished', value: { ... }, time: '2026-12-05T...' }
   // Only the server calls this, with data it produced itself (e.g. a round it
   // just scored and saved), so browsers can't announce made-up results.
   function broadcast(type, value) {
-    const message = JSON.stringify({ type, value, time: new Date().toISOString() });
+    const message = makeMessage(type, value);
     socketServer.clients.forEach((ws) => {
       // A socket that's mid-close is still in `clients` for a moment;
       // sending to it would just fail.
@@ -161,6 +185,11 @@ function isSameOrigin(req) {
 // Refuse a handshake with a plain HTTP error, then hang up.
 function refuse(socket, status, message) {
   socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\n\r\n`);
+}
+
+// Every message, in both directions, has this shape.
+function makeMessage(type, value) {
+  return JSON.stringify({ type, value, time: new Date().toISOString() });
 }
 
 function describe(ws) {

@@ -97,9 +97,11 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - The frontend still uses the mock until step 7, so the app works the same at this commit. Real broadcasts are just going out with no page listening yet.
 
 ### Step 6: History when you connect
-- [ ] `database.js`: `getRecentRounds(limit)`, the newest rounds across all players (no `_id`/`tones`), plus a `{ date: -1 }` index.
-- [ ] On connect, send that browser `{ type: 'history', value: [...] }`.
-- [ ] Test (scripted): a new socket receives the newest 10 rounds, newest first. Still correct after a server restart (it comes from the DB, not memory).
+- [x] `database.js`: `getRecentRounds(limit)`, the newest rounds across all players (no `_id`/`tones`), plus a ~~`{ date: -1 }`~~ **`{ date: -1, _id: -1 }`** index. (`_id` breaks ties, the same as `getScoresByName`, and the index matches the full sort, as DB step 10 found.)
+- [x] On connect, send that browser `{ type: 'history', value: [...] }`. (`index.js` passes `getHistory: () => DB.getRecentRounds(FEED_HISTORY_SIZE)` into `peerProxy`, with `FEED_HISTORY_SIZE = 10`. If the query fails, it's logged and the socket stays open with no history.)
+- [x] Test (scripted): a new socket receives the newest 10 rounds, newest first. Still correct after a server restart (it comes from the DB, not memory). (13/13 passed: 12 rounds posted → history is the newest 10, newest first, identical to the HTTP responses and to a direct Mongo query. Same after a restart. `explain()` shows `IXSCAN` on the new index with no in-memory sort. DB down → no history, failure logged, the guest socket still opens. Test data deleted.)
+  - The step 5 test was updated to count only `roundFinished` messages, since every socket now gets `history` first. It passes again, and the step 3 shutdown test still passes.
+- **Note for step 7:** a round finished while the history query runs can arrive twice (as `roundFinished` and inside `history`), so the frontend de-duplicates by name + date. And history includes old rounds (like the September seed players), so the feed must show each round's date, not "just now".
 
 ### Step 7: Frontend makes the real connection
 - [ ] Rewrite `gameNotifier.js`: open `new WebSocket(...)` to `/ws` (`wss:` on HTTPS, `ws:` on HTTP, same host and port as the page). Parse each message, keep the recent-events list, and call handlers. `history` fills the list without announcing each round as new.

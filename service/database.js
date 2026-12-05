@@ -47,6 +47,8 @@ async function connect(dbName) {
   await scoreCollection.createIndex({ name: 1, date: -1, _id: -1 });
   // getLeaderboard's first $sort: best score first, earlier round on ties.
   await scoreCollection.createIndex({ score: -1, date: 1 });
+  // getRecentRounds: everyone's rounds, newest first.
+  await scoreCollection.createIndex({ date: -1, _id: -1 });
 
   await seedScoresIfEmpty();
 }
@@ -207,6 +209,16 @@ function getLeaderboard() {
     .toArray();
 }
 
+// The newest rounds across all players, newest first, for the live feed's
+// history (sent to each browser when its WebSocket connects). Same public
+// fields as the leaderboard: no _id, no tones. _id breaks ties between rounds
+// saved in the same millisecond, the same as getScoresByName.
+function getRecentRounds(limit) {
+  return scoreCollection
+    .find({}, { sort: { date: -1, _id: -1 }, limit, projection: { _id: 0, tones: 0 } })
+    .toArray();
+}
+
 module.exports = {
   connect,
   close,
@@ -220,4 +232,5 @@ module.exports = {
   addScore,
   getScoresByName,
   getLeaderboard,
+  getRecentRounds,
 };

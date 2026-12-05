@@ -11,6 +11,8 @@ const app = express();
 
 const AUTH_COOKIE_NAME = 'token';
 const BCRYPT_SALT_ROUNDS = 10;
+// How many recent rounds a browser's live feed starts with (the feed shows 10).
+const FEED_HISTORY_SIZE = 10;
 
 // The built React app (Vite's dist/ output) is copied here when deploying.
 // Using __dirname makes the path work no matter which folder node is started from.
@@ -256,6 +258,7 @@ DB.connect(dbName)
     socketServer = peerProxy(httpServer, {
       cookieName: AUTH_COOKIE_NAME,
       findUserByToken: (token) => findUser('token', token),
+      getHistory: () => DB.getRecentRounds(FEED_HISTORY_SIZE),
     });
   })
   .catch((err) => {
