@@ -108,6 +108,24 @@ class GameEventNotifier {
     }, delay);
   }
 
+  // Start over with a fresh connection right now. The server works out who is
+  // on a socket only once, from the cookie sent with the handshake (it can't
+  // read cookies after that), so after logging in or out the old socket still
+  // carries the old identity. authService calls this once the server has
+  // changed the cookie.
+  reconnect() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    const old = this.socket;
+    // Forget the old socket first, so its close event (the stale-socket check
+    // in onclose) doesn't schedule a retry of its own.
+    this.socket = null;
+    old?.close(1000, 'Login changed'); // 1000 = normal closure
+    this.retryMs = FIRST_RETRY_MS;
+    this.setStatus(ConnectionStatus.Connecting);
+    this.connect();
+  }
+
   // Skip the rest of the wait, if we're waiting to retry.
   retryNow() {
     if (this.retryTimer === null) return; // connected, or already trying

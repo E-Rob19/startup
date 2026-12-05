@@ -122,8 +122,10 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
   - Not covered by the automated test: the `online`/`visibilitychange` early retry (headless Edge can't switch tabs or Wi-Fi).
 
 ### Step 9: Reconnect when you log in or out
-- [ ] The server learns who you are only when the socket connects (step 4). So after login or logout, the notifier closes and reopens the socket, and the server sees the new cookie.
-- [ ] Test (scripted + you): log in with the Leaderboard open → the server's log shows the socket's name change from guest to you. Log out → back to guest.
+- [x] The server learns who you are only when the socket connects (step 4). So after login or logout, the notifier closes and reopens the socket, and the server sees the new cookie. (New `GameNotifier.reconnect()`, called from `authService.js` right after `register`, `login`, and `logout`, the three places the server changes the cookie. It forgets the old socket *before* closing it (code `1000`), so the old socket's `close` doesn't also schedule a retry.)
+- [x] Test (scripted + you): log in with the Leaderboard open → the server's log shows the socket's name change from guest to you. Log out → back to guest. (Headless Edge through the real forms, 16/16 passed: guest → the new account on sign-up → guest on logout → the account on login, with the old socket closed each time and **exactly one** socket open throughout. A wrong password doesn't reconnect. 5 `reconnect()`s in a row still leave one socket, which ends up "Live". The step 8 test still passes.)
+- **Navbar flake from step 7: not reproduced.** I retried the exact flow (cookie set by a raw `fetch`, empty localStorage, Vite freshly started, Vite's dependency cache cleared) 3 times, and listed every module URL the page loaded to look for duplicate copies of a module. The navbar was correct every time, with no duplicates. Leaving it as a known, unexplained dev-only glitch. Normal login/sign-up never goes through that path.
+- Not handled: a session that expires on the server while the socket is open (now rare, since tokens are stored in MongoDB). The socket keeps its old name until the next reconnect.
 
 ### Step 10: Players online
 - [ ] Server broadcasts `presence` with the number of open connections whenever one opens or closes.

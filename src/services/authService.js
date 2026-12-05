@@ -3,6 +3,8 @@
 // who is logged in; the browser sends that cookie automatically on every
 // /api request, so this code never sees or handles the token itself.
 
+import { GameNotifier } from './gameNotifier';
+
 // Only a UI hint: remembers the name so the navbar can render immediately on
 // page load. The cookie is the real proof of login. Prefixed so it can't
 // collide with Simon's 'userName' on localhost:5173.
@@ -49,15 +51,21 @@ async function sendAuthRequest(method, path, body) {
   return data;
 }
 
+// After register, login, and logout, the server has just set (or cleared) the
+// auth cookie, so the live-feed WebSocket reconnects to be recognized as the
+// new user (or as a guest).
+
 export async function register(userName, password) {
   const user = await sendAuthRequest('POST', 'create', { userName, password });
   localStorage.setItem(USER_NAME_KEY, user.userName);
+  GameNotifier.reconnect();
   return user;
 }
 
 export async function login(userName, password) {
   const user = await sendAuthRequest('PUT', 'login', { userName, password });
   localStorage.setItem(USER_NAME_KEY, user.userName);
+  GameNotifier.reconnect();
   return user;
 }
 
@@ -88,4 +96,7 @@ export async function logout() {
     // Ignore: the cookie is httpOnly, so the server is the only one who can
     // clear it, but the user is logged out as far as this app is concerned.
   }
+  // Even if the server couldn't be reached: reconnecting is harmless, and if
+  // the server is down the socket is already retrying anyway.
+  GameNotifier.reconnect();
 }
