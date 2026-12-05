@@ -4,7 +4,6 @@ import { AuthState } from '../login/authState';
 import { playTone, randomFrequency, stopTone } from './audio';
 import { ACCURACY_WEIGHT, MAX_SCORE, SPEED_WEIGHT, scoreRound } from './scoring';
 import { saveScore, UnauthorizedError } from '../services/scoreService';
-import { GameEvent, GameNotifier } from '../services/gameNotifier';
 import { formatPercent, formatSeconds } from '../format';
 import { ToneTable } from './toneTable';
 
@@ -160,9 +159,10 @@ export function Game({ userName, authState, onSessionExpired }) {
   }
 
   // Saves a finished round for the logged-in player. Only the raw per-tone
-  // results are sent; the server computes the score itself and returns the
-  // saved entry, which is what gets announced on the live feed. withNoise and
-  // timedOut aren't scored; they're stored for the Profile's tone breakdown.
+  // results are sent; the server computes the score itself, saves it, and
+  // announces it to everyone's live feed over the WebSocket (this player's
+  // too). withNoise and timedOut aren't scored; they're stored for the
+  // Profile's tone breakdown.
   async function saveRound(finalGuesses) {
     const tones = finalGuesses.map(({ target, guess, timeMs, withNoise, timedOut }) => ({
       target,
@@ -173,8 +173,7 @@ export function Game({ userName, authState, onSessionExpired }) {
     }));
     setSaveStatus('saving');
     try {
-      const entry = await saveScore(tones);
-      GameNotifier.broadcastEvent(GameEvent.RoundFinished, entry);
+      await saveScore(tones);
       setSaveStatus('saved');
     } catch (err) {
       if (err instanceof UnauthorizedError) {

@@ -10,9 +10,14 @@ export function formatSeconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-// "2026-10-22T18:00:05.000Z" → "11:00:05 AM" (in the viewer's own locale and time zone)
-export function formatTime(isoString) {
-  return new Date(isoString).toLocaleTimeString();
+// Just the time for something from today ("11:00:05 AM"), or the date and
+// time for anything older ("10/22/2026, 11:00 AM"), in the viewer's locale.
+export function formatWhen(isoString) {
+  const date = new Date(isoString);
+  if (date.toDateString() === new Date().toDateString()) {
+    return date.toLocaleTimeString();
+  }
+  return date.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 // "2026-10-22T18:00:00.000Z" → "10/22/2026" (in the viewer's own locale)

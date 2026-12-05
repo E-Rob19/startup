@@ -1,7 +1,7 @@
 import React from 'react';
 import { getLeaderboard } from '../services/scoreService';
-import { GameNotifier } from '../services/gameNotifier';
-import { formatPercent, formatSeconds, formatTime } from '../format';
+import { GameEvent, GameNotifier } from '../services/gameNotifier';
+import { formatPercent, formatSeconds, formatWhen } from '../format';
 
 const LEADERBOARD_SIZE = 10;
 
@@ -30,14 +30,15 @@ export function Leaderboard({ userName }) {
   const [feed, setFeed] = React.useState(() => GameNotifier.getRecentEvents());
 
   // Load the leaderboard from the server, then listen for live events.
-  // Live rounds are merged into the table locally instead of reloading it:
-  // fake players' rounds only exist in the live feed, not on the server.
+  // Each live round is merged into the table locally (it's already saved on
+  // the server), instead of fetching the whole leaderboard again.
   React.useEffect(() => {
     let ignore = false;
 
-    // Recent live rounds (kept by the notifier, even while this page was
-    // closed) are merged in too, so a fake player's new best doesn't vanish
-    // when you leave and come back.
+    // Recent rounds the WebSocket already delivered are merged in too. A round
+    // saved while this request was on its way could otherwise be missing from
+    // both the response and the live updates below. Merging a round the
+    // server already counted changes nothing.
     getLeaderboard()
       .then((leaderboard) => {
         if (!ignore) setScores(mergeRounds(leaderboard, recentRounds()));
@@ -49,9 +50,13 @@ export function Leaderboard({ userName }) {
 
     function handleGameEvent(event) {
       setFeed(GameNotifier.getRecentEvents());
+      // History rounds are already saved and counted in the server's
+      // leaderboard; only new rounds need merging into the table.
       // Before the first load finishes there's nothing to merge into yet;
       // the load above will include this round from recentRounds().
-      setScores((current) => (current ? mergeRounds(current, [event.value]) : current));
+      if (event.type === GameEvent.RoundFinished) {
+        setScores((current) => (current ? mergeRounds(current, [event.value]) : current));
+      }
     }
 
     GameNotifier.addHandler(handleGameEvent);
@@ -111,8 +116,8 @@ export function Leaderboard({ userName }) {
           <ul id="live-feed">
             {feed.map((event) => (
               <li key={`${event.time}-${event.value.name}`}>
-                <strong>{event.value.name === userName ? 'You' : event.value.name}</strong> just finished a round
-                with a score of {event.value.score}. <small>{formatTime(event.time)}</small>
+                <strong>{event.value.name === userName ? 'You' : event.value.name}</strong> finished a round
+                with a score of {event.value.score}. <small>{formatWhen(event.time)}</small>
               </li>
             ))}
           </ul>

@@ -1,58 +1,85 @@
-// Mock of the WebSocket connection that will push live game events from the
-// server. For now, fake players "finish rounds" every few seconds, and the
-// player's own finished rounds are broadcast through the same channel.
+// The app's WebSocket connection to the server, which pushes live game events.
+// One connection for the whole app, opened when this module first loads.
 //
-// Fake rounds are feed-only: they are NOT saved to the server (they'd be
-// rejected anyway, since saving requires being logged in as that player).
-
-// The fake players' usual performance. Same names as the server's seed scores,
-// so their live rounds look consistent with the leaderboard.
-const FAKE_PLAYERS = [
-  { name: 'frequencyfox', score: 912, accuracy: 0.95, avgTimeMs: 2800 },
-  { name: 'mixmaster_jo', score: 874, accuracy: 0.92, avgTimeMs: 3400 },
-  { name: 'ringout_ray', score: 851, accuracy: 0.91, avgTimeMs: 4100 },
-  { name: 'gainstager', score: 803, accuracy: 0.87, avgTimeMs: 4600 },
-  { name: 'sub_woofer', score: 768, accuracy: 0.85, avgTimeMs: 5200 },
-  { name: 'feedback_fiona', score: 730, accuracy: 0.82, avgTimeMs: 5900 },
-  { name: 'monitor_mo', score: 689, accuracy: 0.79, avgTimeMs: 6300 },
-];
+// Every message from the server is JSON: { type, value, time }.
+//   history        value: the most recent rounds, newest first (sent once, on connect)
+//   roundFinished  value: { name, score, accuracy, avgTimeMs, date }, a round
+//                  the server just scored and saved
+//
+// The browser doesn't announce its own rounds: the server does, after saving
+// them, so nobody can post a made-up result to everyone's feed.
 
 export const GameEvent = {
+  History: 'history',
   RoundFinished: 'roundFinished',
 };
 
-const MIN_DELAY_MS = 5000;
-const MAX_DELAY_MS = 8000;
 const MAX_RECENT_EVENTS = 10;
-const MAX_FAKE_SCORE = 940;
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
+// Same host and port as the page, so it works in every setup:
+//   dev:        ws://localhost:5173/ws  (Vite forwards it to the backend on 4000)
+//   production: wss://startup.earshot.click/ws  (wss because the page is https)
+function socketUrl() {
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${protocol}://${window.location.host}/ws`;
 }
 
-// A random round for a random fake player, near that player's usual score
-// (up to 120 below, 60 above), so their best scores don't creep up forever.
-function makeFakeRound() {
-  const player = FAKE_PLAYERS[Math.floor(Math.random() * FAKE_PLAYERS.length)];
-  const score = clamp(Math.round(player.score - 120 + Math.random() * 180), 0, MAX_FAKE_SCORE);
-  return {
-    name: player.name,
-    score,
-    accuracy: clamp(player.accuracy + (score - player.score) / 1000, 0, 1),
-    avgTimeMs: Math.round(player.avgTimeMs * (0.8 + Math.random() * 0.5)),
-    date: new Date().toISOString(),
-  };
+// A round has no id on the wire; its player plus the exact save time is unique enough.
+function roundKey(round) {
+  return `${round.name}|${round.date}`;
+}
+
+// A round as a feed event. Its time is when the round was saved (not when the
+// message arrived), so rounds from the history and live rounds sort together.
+function roundEvent(round) {
+  return { type: GameEvent.RoundFinished, value: round, time: round.date };
 }
 
 class GameEventNotifier {
-  events = []; // newest first
+  events = []; // roundFinished events, newest first
   handlers = [];
-  timeoutId = null;
 
-  // Sends an event to every listener and remembers it in the recent list.
-  broadcastEvent(type, value) {
-    const event = { type, value, time: new Date().toISOString() };
-    this.events = [event, ...this.events].slice(0, MAX_RECENT_EVENTS);
+  constructor() {
+    this.socket = new WebSocket(socketUrl());
+    this.socket.onmessage = (msg) => this.receive(msg.data);
+  }
+
+  receive(data) {
+    let message;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return; // not JSON: ignore it rather than break the page
+    }
+
+    if (message.type === GameEvent.History && Array.isArray(message.value)) {
+      this.addRounds(message.value);
+      this.notify(message);
+    } else if (message.type === GameEvent.RoundFinished && message.value) {
+      // A round finished while the history was loading can arrive in both.
+      if (this.addRounds([message.value])) {
+        this.notify(roundEvent(message.value));
+      }
+    }
+    // Unknown types are ignored, so an older page keeps working if the server
+    // starts sending new kinds of messages.
+  }
+
+  // Adds rounds to the recent list, skipping ones already there.
+  // Returns true if anything new was added.
+  addRounds(rounds) {
+    const known = new Set(this.events.map((event) => roundKey(event.value)));
+    const fresh = rounds.filter((round) => !known.has(roundKey(round)));
+    if (fresh.length === 0) return false;
+
+    this.events = [...this.events, ...fresh.map(roundEvent)]
+      // ISO date strings sort correctly as plain text; newest first.
+      .sort((a, b) => b.time.localeCompare(a.time))
+      .slice(0, MAX_RECENT_EVENTS);
+    return true;
+  }
+
+  notify(event) {
     this.handlers.forEach((handler) => handler(event));
   }
 
@@ -60,35 +87,12 @@ class GameEventNotifier {
     return this.events;
   }
 
-  // The first listener "opens the connection" and starts the fake events.
   addHandler(handler) {
     this.handlers.push(handler);
-    if (this.handlers.length === 1) {
-      this.scheduleFakeEvent();
-    }
   }
 
-  // The last listener leaving "closes the connection" and stops them.
   removeHandler(handler) {
     this.handlers = this.handlers.filter((h) => h !== handler);
-    if (this.handlers.length === 0) {
-      clearTimeout(this.timeoutId);
-      this.timeoutId = null;
-    }
-  }
-
-  // setTimeout (not setInterval) so each wait can be a different random length.
-  scheduleFakeEvent() {
-    const delay = MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS);
-    this.timeoutId = setTimeout(() => {
-      this.timeoutId = null;
-      this.broadcastEvent(GameEvent.RoundFinished, makeFakeRound());
-
-      // Keep going only if someone is still listening and no new chain has started.
-      if (this.handlers.length > 0 && this.timeoutId === null) {
-        this.scheduleFakeEvent();
-      }
-    }, delay);
   }
 }
 

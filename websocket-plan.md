@@ -104,10 +104,14 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - **Note for step 7:** a round finished while the history query runs can arrive twice (as `roundFinished` and inside `history`), so the frontend de-duplicates by name + date. And history includes old rounds (like the September seed players), so the feed must show each round's date, not "just now".
 
 ### Step 7: Frontend makes the real connection
-- [ ] Rewrite `gameNotifier.js`: open `new WebSocket(...)` to `/ws` (`wss:` on HTTPS, `ws:` on HTTP, same host and port as the page). Parse each message, keep the recent-events list, and call handlers. `history` fills the list without announcing each round as new.
-- [ ] Delete `FAKE_PLAYERS`, `makeFakeRound`, and the `setTimeout` chain.
-- [ ] `game.jsx`: remove `GameNotifier.broadcastEvent(...)`. The server does it now.
-- [ ] Test (you): two browser windows (one normal, one private, two different accounts). Finish a round in one, and the other window's feed and table update without refreshing.
+- [x] Rewrite `gameNotifier.js`: open `new WebSocket(...)` to `/ws` (`wss:` on HTTPS, `ws:` on HTTP, same host and port as the page). Parse each message, keep the recent-events list, and call handlers. `history` fills the list without announcing each round as new. (Rounds are de-duplicated by name + date, as step 6 noted. Each feed event's `time` is the round's save time, so history and live rounds sort together. Bad JSON and unknown types are ignored. `removeHandler` keeps the fix Simon lacks.)
+- [x] Delete `FAKE_PLAYERS`, `makeFakeRound`, and the `setTimeout` chain.
+- [x] `game.jsx`: remove `GameNotifier.broadcastEvent(...)`. The server does it now.
+- [x] **Leaderboard:** only `roundFinished` events are merged into the table (history rounds are already counted by the server). The feed says "finished a round" (not "just finished") and shows the time for today's rounds or the date + time for older ones (new `formatWhen` in `format.js`, which replaces the now-unused `formatTime`).
+- [x] Test (you): two browser windows (one normal, one private, two different accounts). Finish a round in one, and the other window's feed and table update without refreshing. (Automated too: two separate headless Edge sessions driven over the DevTools protocol, signing up through the real Create Account form. 17/17 passed: the feed starts with the history, no fake rounds after 9 s, B's round appears live in A's feed and table, A's own round shows once as "You", a fresh page gets both from history with no duplicates, older rounds show a date, no sideways page scroll at 375 px. Test users deleted.)
+- **Found while testing (both existed before this step):**
+  - **Phone layout:** at 375 px the Leaderboard's table and feed rows are cut off on the right. This is the same `<main>` width problem the Profile had (DB step 12b). → Fixed in step 13.
+  - **Navbar sometimes stays on "Login":** when a page loads with a valid cookie but empty localStorage, `/api/user/me` succeeds and the name is saved, but the navbar occasionally (once in several runs, only right after Vite starts) kept showing Login. It also happens on the last commit, and couldn't be reproduced on demand. Normal login and sign-up are not affected. → Look at it again in step 9, which works on login/logout.
 
 ### Step 8: Reconnecting and a status indicator
 - [ ] When the socket closes, reconnect after 1 s, then 2, 4, … up to 30 s. Reset after a successful connect.
@@ -137,6 +141,7 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 ### Step 13: Feed styling
 - [ ] Different look for "started" vs "finished" events, a short highlight on rows that just arrived, the status dot, and a "new best!" badge when a round beats that player's previous best.
 - [ ] Respect `prefers-reduced-motion` for the highlight.
+- [ ] Fix the phone layout found in step 7: give the Leaderboard's `<main>` a fixed width the way the Profile's has (`main:has(#round-history)`), so the table scrolls inside its card and feed rows wrap instead of being cut off.
 - [ ] Test: desktop and phone width, light check in both windows.
 
 ### Step 14: Deploy
