@@ -3,8 +3,9 @@
 //
 // Every message from the server is JSON: { type, value, time }.
 //   history        value: the most recent rounds, newest first (sent once, on connect)
-//   roundFinished  value: { name, score, accuracy, avgTimeMs, date }, a round
-//                  the server just scored and saved
+//   roundFinished  value: { name, score, accuracy, avgTimeMs, date, newBest }, a round
+//                  the server just scored and saved (newBest: it beat that
+//                  player's previous best; history rounds don't have it)
 //   presence       value: { online: 3 }, how many people are connected (sent
 //                  shortly after anyone connects or disconnects)
 //   roundStarted   value: { name }, another player just started a round
@@ -49,7 +50,7 @@ function socketUrl() {
 
 // Feed events have no id on the wire; kind + player + exact time is unique
 // enough. (A finished round's time is its save date, see roundEvent.)
-function eventKey(event) {
+export function eventKey(event) {
   return `${event.type}|${event.value.name}|${event.time}`;
 }
 

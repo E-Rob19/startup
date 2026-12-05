@@ -144,6 +144,9 @@ apiRouter.post('/score', verifyAuth, async (req, res) => {
   const date = new Date();
   const entry = { name: req.user.userName, score, accuracy, avgTimeMs };
 
+  // Looked up before saving, so the new round isn't compared with itself.
+  const previousBest = await DB.getBestScore(req.user.userName);
+
   // Saved to MongoDB with the per-tone results. Each tone is rebuilt with only
   // the known fields, so extra junk sent in the request isn't stored.
   await DB.addScore({
@@ -164,7 +167,11 @@ apiRouter.post('/score', verifyAuth, async (req, res) => {
   // Tell every open Leaderboard. This happens only after the save succeeded,
   // and uses the server's own entry, so the live feed shows exactly what the
   // leaderboard will. (If addScore threw, we never get here.)
-  socketServer?.broadcast('roundFinished', saved);
+  // newBest is only for the live feed's "new best!" badge: true when the round
+  // beats a best the player already had (a first round has nothing to beat).
+  // It isn't stored, so rounds in the history on connect never carry it.
+  const newBest = previousBest !== null && score > previousBest;
+  socketServer?.broadcast('roundFinished', { ...saved, newBest });
 
   res.send(saved);
 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { getLeaderboard } from '../services/scoreService';
-import { ConnectionStatus, GameEvent, GameNotifier } from '../services/gameNotifier';
+import { ConnectionStatus, GameEvent, GameNotifier, eventKey } from '../services/gameNotifier';
 import { formatPercent, formatSeconds, formatWhen } from '../format';
 
 const LEADERBOARD_SIZE = 10;
@@ -41,12 +41,25 @@ function formatOnline(count) {
   return `${count} people online`;
 }
 
+// What an empty feed says. "Waiting for players" is only true while connected;
+// otherwise nothing is listening, and the status line above says why.
+const EMPTY_FEED_TEXT = {
+  [ConnectionStatus.Connecting]: 'Connecting to the live feed…',
+  [ConnectionStatus.Open]: 'Waiting for players to finish rounds…',
+  [ConnectionStatus.Reconnecting]: 'Rounds will show up here once the live feed reconnects.',
+};
+
 export function Leaderboard({ userName }) {
   const [scores, setScores] = React.useState(null); // null while loading
   const [loadError, setLoadError] = React.useState('');
   const [feed, setFeed] = React.useState(() => GameNotifier.getRecentEvents());
   const [status, setStatus] = React.useState(() => GameNotifier.getStatus());
   const [online, setOnline] = React.useState(() => GameNotifier.getOnline());
+  // Keys of feed events that arrived live while this page was open. Only those
+  // get the "just arrived" highlight: not the history, and not events from
+  // before you opened the page. A ref, because changing it shouldn't re-render
+  // by itself (setFeed does that).
+  const arrivedLive = React.useRef(new Set());
 
   // Load the leaderboard from the server, then listen for live events.
   // Each live round is merged into the table locally (it's already saved on
@@ -93,6 +106,9 @@ export function Leaderboard({ userName }) {
         return;
       }
 
+      if (event.type === GameEvent.RoundFinished || event.type === GameEvent.RoundStarted) {
+        arrivedLive.current.add(eventKey(event));
+      }
       setFeed(GameNotifier.getRecentEvents());
       // History rounds are already saved and counted in the server's
       // leaderboard; only new rounds need merging into the table.
@@ -168,18 +184,25 @@ export function Leaderboard({ userName }) {
           {online !== null && <span id="online-count"> · {formatOnline(online)}</span>}
         </p>
         {feed.length === 0 ? (
-          <p>Waiting for players to finish rounds…</p>
+          <p id="feed-empty">{EMPTY_FEED_TEXT[status]}</p>
         ) : (
           <ul id="live-feed">
             {feed.map((event) => {
+              const key = eventKey(event);
               const who = event.value.name === userName ? 'You' : event.value.name;
+              const isNew = arrivedLive.current.has(key);
               return (
-                <li key={`${event.type}-${event.time}-${event.value.name}`} className={`feed-${event.type}`}>
+                <li key={key} className={`feed-${event.type}${isNew ? ' feed-new' : ''}`}>
                   <strong>{who}</strong>{' '}
-                  {event.type === GameEvent.RoundStarted
-                    ? 'started a round…'
-                    : `finished a round with a score of ${event.value.score}.`}{' '}
-                  <small>{formatWhen(event.time)}</small>
+                  {event.type === GameEvent.RoundStarted ? (
+                    'started a round…'
+                  ) : (
+                    <>
+                      finished a round with a score of <strong>{event.value.score}</strong>.
+                      {event.value.newBest && <span className="badge-best">new best!</span>}
+                    </>
+                  )}{' '}
+                  <small className="feed-when">{formatWhen(event.time)}</small>
                 </li>
               );
             })}

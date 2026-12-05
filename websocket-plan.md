@@ -151,11 +151,11 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - Known limitation: if a player starts a round and quits, their "started a round…" stays in others' feeds until newer events push it out (it isn't stored, so a refresh clears it).
 
 ### Step 13: Feed styling
-- [ ] Different look for "started" vs "finished" events, a short highlight on rows that just arrived, the status dot, and a "new best!" badge when a round beats that player's previous best.
-- [ ] Respect `prefers-reduced-motion` for the highlight.
-- [ ] When the feed is empty *and* disconnected, don't say "Waiting for players to finish rounds…" (it isn't listening). Seen in step 8's outage screenshot.
-- [ ] Fix the phone layout found in step 7: give the Leaderboard's `<main>` a fixed width the way the Profile's has (`main:has(#round-history)`), so the table scrolls inside its card and feed rows wrap instead of being cut off.
-- [ ] Test: desktop and phone width, light check in both windows.
+- [x] Different look for "started" vs "finished" events, a short highlight on rows that just arrived, the status dot, and a "new best!" badge when a round beats that player's previous best. ("Started": dashed gray outline and italic text. Rows that arrive while the page is open fade from pink over 2.5 s; the history and events from before you opened the page don't. The green dot has a pulsing ring. **Server change:** the badge needs the player's previous best, so `POST /api/score` looks it up first (new `DB.getBestScore`) and adds `newBest` to the live `roundFinished` broadcast only. It isn't stored or returned to the Game page, so history rounds never show the badge. A first round has nothing to beat, so it isn't a "new best".)
+- [x] Respect `prefers-reduced-motion` for the highlight. (No fade, a pink left edge instead. The dot's pulse is off too.)
+- [x] When the feed is empty *and* disconnected, don't say "Waiting for players to finish rounds…" (it isn't listening). Seen in step 8's outage screenshot. (The text depends on the status: "Connecting to the live feed…" / "Waiting for players…" / "Rounds will show up here once the live feed reconnects.")
+- [x] Fix the phone layout found in step 7: give the Leaderboard's `<main>` a fixed width the way the Profile's has (`main:has(#round-history)`), so the table scrolls inside its card and feed rows wrap instead of being cut off. (Feed rows also changed from a full pill to a 1.25rem radius, so two-line rows don't look like lozenges, and long names wrap.)
+- [x] Test: desktop and phone width, light check in both windows. (17/17: newBest false/true/false for first/better/worse rounds, not in the HTTP response or MongoDB; history not highlighted; "started" is dashed and italic; the best round is highlighted with a badge; a worse round has no badge; nothing is highlighted after reopening the page; reduced motion turns off the fade and pulse; at 375px the page doesn't scroll sideways and every feed row fits. Outage 2/2: a page loaded with the server down shows the reconnect text, and the feed fills once it's back. Steps 7, 11 and 12 still pass; step 12's test was updated because live rows now also have `feed-new`.)
 
 ### Step 14: Deploy
 - [ ] Check Caddy passes the upgrade through (its `reverse_proxy` does this by default, so probably nothing to change).

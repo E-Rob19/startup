@@ -201,11 +201,71 @@ label {
   gap: 0.5rem;
 }
 
+/* Not a full pill like the table rows: on a phone a feed row can wrap onto two
+   lines, and a 999px radius on a two-line box looks like a lozenge. */
 #live-feed li {
   border: 2px solid #222;
-  border-radius: 999px;
+  border-radius: 1.25rem;
   padding: 0.5rem 1rem;
   background: #fff;
+  overflow-wrap: anywhere; /* a long username wraps instead of overflowing */
+}
+
+/* "Started a round…" is in progress, so it looks lighter than a result:
+   dashed outline, gray italic text. */
+#live-feed li.feed-roundStarted {
+  border-style: dashed;
+  border-color: #888;
+  color: #555;
+  font-style: italic;
+}
+
+.feed-when {
+  color: #666;
+  white-space: nowrap; /* keep "2 min ago" together */
+}
+
+.badge-best {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: #f7446a;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-style: normal;
+  vertical-align: 0.1em;
+}
+
+/* A row that just arrived starts pink and fades to its normal background.
+   The animation runs once, when React inserts the <li>; its key stays the same
+   on later re-renders, so it isn't replayed. */
+#live-feed li.feed-new {
+  animation: feed-arrive 2.5s ease-out;
+}
+
+@keyframes feed-arrive {
+  from {
+    background-color: #fbdbe2;
+  }
+  to {
+    background-color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still marked, but with no fade: a pink left edge instead. */
+  #live-feed li.feed-new {
+    animation: none;
+    box-shadow: inset 4px 0 0 #f7446a;
+  }
+}
+
+/* Same fix as main:has(#round-history) below: on a phone, the table scrolls
+   inside .table-responsive instead of the whole page scrolling sideways. */
+main:has(#leaderboard) {
+  width: 100%;
 }
 
 /* WebSocket status above the feed. The words say the status; the dot's
@@ -229,6 +289,27 @@ label {
 
 .status-reconnecting .status-dot {
   background: #e0a100;
+}
+
+/* A soft ring that grows from the green dot while live, like a "broadcasting"
+   light. Off for anyone who asked for less motion. */
+.status-open .status-dot {
+  animation: status-live 2s ease-out infinite;
+}
+
+@keyframes status-live {
+  from {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 0.45rem rgba(31, 157, 85, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-open .status-dot {
+    animation: none;
+  }
 }
 
 /* <main> is a flex child with auto margins, so it sizes itself to its widest

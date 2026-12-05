@@ -184,6 +184,15 @@ function getScoresByName(name) {
     .toArray();
 }
 
+// The player's highest score so far, or null if they have no rounds yet.
+async function getBestScore(name) {
+  const best = await scoreCollection.findOne(
+    { name },
+    { sort: { score: -1 }, projection: { _id: 0, score: 1 } }
+  );
+  return best ? best.score : null;
+}
+
 const LEADERBOARD_SIZE = 10;
 
 // Each player's best round, highest score first, top LEADERBOARD_SIZE only.
@@ -231,6 +240,7 @@ module.exports = {
   clearUserToken,
   addScore,
   getScoresByName,
+  getBestScore,
   getLeaderboard,
   getRecentRounds,
 };
