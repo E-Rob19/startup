@@ -238,6 +238,7 @@ app.use((err, _req, res, _next) => {
 // If it fails, there's no point running: every endpoint needs the database.
 // Only the error message is logged, never the connection URL (it contains the password).
 let httpServer;
+let socketServer; // from peerProxy; closed during shutdown
 DB.connect(dbName)
   .then(() => {
     console.log(`Connected to MongoDB (${dbName})`);
@@ -245,7 +246,7 @@ DB.connect(dbName)
       console.log(`EarShot service listening on port ${port}`);
     });
     // WebSockets share the HTTP server's port, on the /ws path.
-    peerProxy(httpServer);
+    socketServer = peerProxy(httpServer);
   })
   .catch((err) => {
     console.error(`Unable to connect to MongoDB (${dbName}): ${err.message}`);
@@ -268,6 +269,9 @@ async function shutdown(signal) {
 
   // Stop accepting new requests, and wait for the ones in progress to finish...
   if (httpServer) {
+    // WebSockets first: close() waits for every connection, and an open
+    // WebSocket never goes idle, so it would hold the server open forever.
+    socketServer?.close();
     const closed = new Promise((resolve) => httpServer.close(resolve));
     // close() waits for every connection to end, but browsers keep a
     // connection open after a request finishes ("keep-alive") to reuse it.

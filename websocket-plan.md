@@ -77,9 +77,11 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - [x] Test: with `npm run dev` (service) and `npm run dev` (Vite) running, a socket to `ws://localhost:5173/ws` reaches the backend (the backend logs the connection). (3/3 passed: the socket opens through Vite, `/api` still proxies, and the app still loads.)
 
 ### Step 3: Heartbeat and clean shutdown
-- [ ] Ping every client every 10 s; one that didn't answer the last ping gets `terminate()`d (a laptop that went to sleep never says goodbye).
-- [ ] `peerProxy` returns a `close()` that clears the interval and closes every socket. `shutdown()` in `index.js` calls it before `httpServer.close()`. Otherwise an open WebSocket could keep the server from closing.
-- [ ] Test: SIGINT with two sockets open still exits 0 within the 1 s limit, and both clients see the close. (Same in-process wrapper as DB step 11, since Windows can't send SIGINT to another process.)
+- [x] Ping every client every 10 s; one that didn't answer the last ping gets `terminate()`d (a laptop that went to sleep never says goodbye).
+- [x] `peerProxy` returns a `close()` that clears the interval and closes every socket. `shutdown()` in `index.js` calls it before `httpServer.close()`. Otherwise an open WebSocket could keep the server from closing. (Each socket gets a `1001` "going away" close frame, then `terminate()`, so shutdown doesn't wait for the browser's reply.)
+- [x] Test: SIGINT with two sockets open still exits 0 within the 1 s limit, and both clients see the close. (Same in-process wrapper as DB step 11, since Windows can't send SIGINT to another process.)
+  - **Before the fix:** the safety timer had to kill the server (exit 1 after 1030 ms), and clients saw `1006` (connection dropped). **After:** exit 0 in 21 ms, and both clients got `1001 "Server shutting down"`.
+  - Heartbeat (scripted, ~25 s): a client with `autoPong: false` was dropped at ~19.5 s (2nd heartbeat), and a normal client was pinged twice and stayed open. (8/8 passed across both tests.)
 
 ### Step 4: Know who is connected
 - [ ] During the upgrade, read the `token` cookie from the request headers (`cookie-parser` doesn't run on upgrades, so parse it with the `cookie` package) and look it up with `DB.getUserByToken`. Only plain strings, the same rule as `findUser`.
