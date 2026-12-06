@@ -176,8 +176,23 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 For this deliverable I did the following. I checked the box `[x]` and added a description for things I completed.
 
 - [ ] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
-- [ ] **Backend listens for WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Frontend makes WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Data sent over WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **WebSocket data displayed** - I did not complete this part of the deliverable.
-- [ ] **Application is fully functional** - I did not complete this part of the deliverable.
+- [x] **Backend listens for WebSocket connection** - `service/peerProxy.js` runs a `ws` WebSocket server on the same port as the HTTP service, at the `/ws` path (Caddy passes the connection through as `wss://`).
+  - **Knows who is connected** - During the handshake it reads the login cookie and looks up the user, so each connection is either a named player or a guest. Guests can watch the live feed but can't send anything.
+  - **Checks the Origin** - A connection must come from EarShot's own site (otherwise 403), so another website can't open a socket using your login.
+  - **Heartbeat** - The server pings every connection every 10 seconds and drops ones that stop answering (like a laptop that went to sleep). On shutdown it closes every socket cleanly.
+  - **Protected from bad messages** - Messages over 1 KB are rejected, anything that isn't valid JSON or isn't a known type is ignored, and each connection can send at most one message per second (a connection that floods is disconnected).
+- [x] **Frontend makes WebSocket connection** - `src/services/gameNotifier.js` opens one WebSocket for the whole app when it loads (`wss:` on the live site, `ws:` in dev, where Vite proxies `/ws` to the backend).
+  - **Reconnects by itself** - If the connection drops (redeploy, Wi-Fi blip), it retries after 1 s, then 2, 4, ... up to 30 s, and right away when the Wi-Fi comes back or you return to the tab. After reconnecting, it reloads the leaderboard so nothing missed while offline is lost.
+  - **Reconnects on login and logout** - so the server always knows who you are.
+  - **Closes when you leave the site** - so you stop counting as online right away.
+- [x] **Data sent over WebSocket connection** - Every message is JSON, `{ type, value, time }`.
+  - **`history`** - When you connect, the server sends the 10 most recent rounds from MongoDB, so the feed is never empty after a refresh or redeploy.
+  - **`roundFinished`** - Sent to everyone after the server saves a round. The **server announces results itself**, using the score it computed, so nobody can broadcast a fake score from the browser console. It also says whether the round was that player's **new best**.
+  - **`roundStarted`** (browser → server → everyone else) - When a logged-in player clicks Start Round, their browser tells the server, and the server announces it to everyone else. The player's name is attached by the server, never taken from the message, so nobody can pose as someone else.
+  - **`presence`** - How many people are online. A player with several tabs open counts once.
+- [x] **WebSocket data displayed** - The Leaderboard's **Live Standings** section shows it all as it happens:
+  - **Connection status** - "● Live · 3 people online", or "Reconnecting…" if the connection is down.
+  - **Live feed** - "frequencyfox started a round…" (dashed and italic), which is replaced by "finished a round with a score of 905" when the round ends. Your own events say "You", rows that just arrived briefly flash pink (no animation if your device asks for reduced motion), and a **new best!** badge marks a personal record.
+  - **Leaderboard table** - Each new round is merged into the table right away, without reloading it.
+  - Works on phone screens: the table scrolls inside its box and feed rows wrap.
+- [x] **Application is fully functional** - Everything from earlier deliverables still works, and the fake Live Standings players from the Reactivity deliverable are gone: the feed and leaderboard show only real players' rounds. (The seven sample players are still in the database but hidden, and can be turned back on with one setting in `service/database.js`.) Tested on the live site with two devices and two accounts at the same time.

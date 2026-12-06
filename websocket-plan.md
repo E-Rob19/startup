@@ -166,8 +166,8 @@ There is one commit per step, 16 in all, which covers the 12-commit goal. Each s
 - [x] Test on the live site (https://startup.earshot.click): your laptop and your phone on two accounts. Rounds and "started a round" show up on the other device live. `pm2 restart startup` → both show "Reconnecting…" then "● Live". (You tested it on two devices: "looking good". From here, as a guest: `wss://startup.earshot.click/ws` answers 101, `history` arrives with 4 real rounds and no sample players, `presence` arrives, and a connection from another Origin gets 403.)
 
 ### Step 15: Write-up
-- [ ] Final explanations update (wrap-up with the rubric mapping and a summary of plan changes).
-- [ ] README WebSocket section (only when you tell me to).
+- [x] Final explanations update (wrap-up with the rubric mapping and a summary of plan changes). (A "Wrap-up" section at the end of `explanations/websocket-explanations.md`: how the pieces fit, each rubric item with where it lives in the code, how the plan changed, the bugs found by testing, known limitations, and the commit list: 18 commits counting this one, above the 12 required.)
+- [x] README WebSocket section (only when you tell me to). (Each rubric item filled in and checked. The prerequisites box is left for you to check.)
 
 ---
 
