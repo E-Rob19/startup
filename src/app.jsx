@@ -7,6 +7,7 @@ import { Home } from './home/home';
 import { Game } from './game/game';
 import { Leaderboard } from './leaderboard/leaderboard';
 import { Profile } from './profile/profile';
+import { Practice } from './practice/practice';
 import { Login } from './login/login';
 import { CreateAccount } from './createAccount/createAccount';
 import { AuthState } from './login/authState';
@@ -78,6 +79,9 @@ export default function App() {
                 <Nav className="ms-auto">
                   <NavLink className="nav-link" to="/">Home</NavLink>
                   <NavLink className="nav-link" to="game">Play</NavLink>
+                  {authState === AuthState.Authenticated && (
+                    <NavLink className="nav-link" to="practice">Practice</NavLink>
+                  )}
                   <NavLink className="nav-link" to="leaderboard">Leaderboard</NavLink>
                   {authState === AuthState.Authenticated && (
                     <NavLink className="nav-link" to="profile">Profile</NavLink>
@@ -98,6 +102,10 @@ export default function App() {
           <Route
             path="/game"
             element={<Game userName={userName} authState={authState} onSessionExpired={handleSessionExpired} />}
+          />
+          <Route
+            path="/practice"
+            element={authState === AuthState.Authenticated ? <Practice /> : <Navigate to="/login" replace />}
           />
           <Route path="/leaderboard" element={<Leaderboard userName={userName} />} />
           <Route

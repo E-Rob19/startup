@@ -59,6 +59,7 @@ export function Home({ userName, authState }) {
               <p>Welcome back, <strong>{userName}</strong>! Ready for another round?</p>
               <p id="auth-actions" className="d-flex flex-wrap gap-2">
                 <NavLink to="/game" className="btn btn-brand">Start Playing</NavLink>
+                <NavLink to="/practice" className="btn btn-outline-secondary">Practice</NavLink>
               </p>
             </>
           ) : (

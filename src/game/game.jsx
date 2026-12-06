@@ -7,6 +7,8 @@ import { saveScore, UnauthorizedError } from '../services/scoreService';
 import { GameEvent, GameNotifier } from '../services/gameNotifier';
 import { formatPercent, formatSeconds } from '../format';
 import { ToneTable } from './toneTable';
+import { HeadphonesTip } from './headphonesTip';
+import { DEFAULT_SLIDER_POS, FrequencyFader, sliderToFreq } from './frequencyFader';
 
 const TONES_PER_ROUND = 10;
 const CLEAR_TONES = 5;
@@ -15,24 +17,6 @@ const REPLAY_COOLDOWN_MS = 500;
 const TIME_LIMIT_MS = 10000;
 const TIMER_TICK_MS = 100;
 const BETWEEN_TONES_MS = 1500;
-const DEFAULT_SLIDER_POS = 447; // about 440 Hz
-
-// Fader tick labels and where they sit along the slider (0 = left, 1 = right).
-const FADER_TICKS = [
-  ['20 Hz', 0],
-  ['50', 0.1326],
-  ['100', 0.233],
-  ['500', 0.466],
-  ['1k', 0.5663],
-  ['5k', 0.7993],
-  ['10k', 0.8997],
-  ['20k', 1],
-];
-
-// The slider runs 0–1000; this maps it onto 20 Hz–20 kHz on a log scale.
-function sliderToFreq(pos) {
-  return Math.round(20 * Math.pow(1000, pos / 1000));
-}
 
 // 9500 ms → "0:10", 3200 ms → "0:04". Rounds up so it only hits 0:00 at the very end.
 function formatTimeLeft(ms) {
@@ -46,31 +30,6 @@ function createTargets() {
     freq: randomFrequency(),
     withNoise: i >= CLEAR_TONES,
   }));
-}
-
-function FrequencyFader({ value, onChange, disabled }) {
-  return (
-    <div id="fader">
-      <div className="tick-row" aria-hidden="true">
-        {FADER_TICKS.map(([label, pos]) => (
-          <span key={label} className="tick major" style={{ left: `calc(13px + (100% - 26px) * ${pos})` }}>
-            <span className="tick-label">{label}</span>
-            <span className="tick-mark"></span>
-          </span>
-        ))}
-      </div>
-      <input
-        type="range"
-        id="frequency-guess"
-        min="0"
-        max="1000"
-        step="1"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        disabled={disabled}
-      />
-    </div>
-  );
 }
 
 export function Game({ userName, authState, onSessionExpired }) {
@@ -254,6 +213,7 @@ export function Game({ userName, authState, onSessionExpired }) {
             Each round has {TONES_PER_ROUND} tones. The first {CLEAR_TONES} are clear, and the rest
             are mixed with pink noise. Listen, move the fader to your best guess, and submit.
           </p>
+          <HeadphonesTip />
           <button type="button" className="btn btn-brand" onClick={startRound}>Start Round</button>
         </section>
       )}
@@ -309,7 +269,7 @@ export function Game({ userName, authState, onSessionExpired }) {
             <h2>Submit Your Guess</h2>
             <form onSubmit={submitGuess}>
               <label htmlFor="frequency-guess" className="form-label">Frequency (Hz)</label>
-              <FrequencyFader value={sliderPos} onChange={setSliderPos} disabled={isBetweenTones} />
+              <FrequencyFader id="frequency-guess" value={sliderPos} onChange={setSliderPos} disabled={isBetweenTones} />
               <p id="frequency-value">Guess: <span id="frequency-readout">{guessFreq}</span> Hz</p>
               <button type="submit" className="btn btn-brand" disabled={isBetweenTones}>Submit Guess</button>
             </form>

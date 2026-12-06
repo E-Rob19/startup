@@ -120,7 +120,7 @@ label {
   cursor: not-allowed;
 }
 
-#fader {
+.fader {
   margin: 0.75rem 0 0.25rem 0;
 }
 
@@ -495,7 +495,7 @@ main:has(#round-history) {
   font-weight: 600;
 }
 
-#frequency-guess {
+.frequency-fader {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -505,7 +505,7 @@ main:has(#round-history) {
   outline: none;
 }
 
-#frequency-guess::-webkit-slider-thumb {
+.frequency-fader::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   box-sizing: border-box;
@@ -517,7 +517,7 @@ main:has(#round-history) {
   cursor: pointer;
 }
 
-#frequency-guess::-moz-range-thumb {
+.frequency-fader::-moz-range-thumb {
   box-sizing: border-box;
   width: 26px;
   height: 26px;
@@ -527,15 +527,74 @@ main:has(#round-history) {
   cursor: pointer;
 }
 
-#frequency-guess::-moz-range-track {
+.frequency-fader::-moz-range-track {
   height: 6px;
   background: #ccc;
   border-radius: 3px;
 }
 
-#frequency-value {
+.frequency-fader:disabled {
+  opacity: 0.6;
+}
+
+/* The track wrapper is the positioning box for the answer marker. */
+.fader-track {
+  position: relative;
+}
+
+/* Shows where the real tone was after a practice guess. pointer-events: none
+   lets clicks pass straight through to the slider underneath. */
+.fader-marker {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 24px;
+  border-radius: 2px;
+  background: #f7446a;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#frequency-value, .frequency-value {
   font-weight: 600;
   margin-top: 0;
+}
+
+/* Practice page */
+.practice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* Bootstrap's form-check is a div, and "form div" adds a bottom margin. */
+.practice-controls .form-check {
+  margin-bottom: 0;
+}
+
+.form-check-input:checked {
+  background-color: #f7446a;
+  border-color: #f7446a;
+}
+
+.practice-result {
+  border-left: 4px solid #f7446a;
+  background: #fff5f7;
+  border-radius: 0.25rem;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+}
+
+.practice-result .practice-accuracy {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #f7446a;
+  margin-bottom: 0.25rem;
+}
+
+.practice-result p:last-child {
+  margin-bottom: 0;
 }
 
 footer {
@@ -580,4 +639,13 @@ footer {
 
 #glossary-entry h3 {
   font-size: 1.25rem;
+}
+
+/* Headphones recommendation on the Game and Practice pages */
+.headphones-tip {
+  font-size: 0.9rem;
+  color: #555;
+  background: #f4f4f4;
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem;
 }
