@@ -4,6 +4,7 @@ import { toneAccuracy } from '../game/scoring';
 import { DEFAULT_SLIDER_POS, FrequencyFader, sliderToFreq } from '../game/frequencyFader';
 import { formatPercent } from '../format';
 import { HeadphonesTip } from '../game/headphonesTip';
+import { FrequencyReference } from './frequencyReference';
 
 const TONE_MS = 1500; // same length as in the game
 const EXPLORE_TONE_MS = 2000; // a little longer, for listening closely
@@ -217,6 +218,8 @@ export function Practice() {
           </p>
         )}
       </section>
+
+      <FrequencyReference />
     </main>
   );
 }

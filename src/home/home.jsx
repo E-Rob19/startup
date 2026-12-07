@@ -1,31 +1,9 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { AuthState } from '../login/authState';
-import { lookupNote } from '../services/noteService';
-import { playTone, stopTone } from '../game/audio';
 import { SoundGlossary } from './soundGlossary';
 
 export function Home({ userName, authState }) {
-  const [noteInput, setNoteInput] = React.useState('');
-  const [lookupResult, setLookupResult] = React.useState(null);
-  const [lookupError, setLookupError] = React.useState('');
-
-  // Stop the Play button's tone if the player leaves the page.
-  React.useEffect(() => {
-    return () => stopTone();
-  }, []);
-
-  function handleLookup(e) {
-    e.preventDefault();
-    try {
-      setLookupResult(lookupNote(noteInput));
-      setLookupError('');
-    } catch (err) {
-      setLookupResult(null);
-      setLookupError(err.message);
-    }
-  }
-
   return (
     <>
       {/* TEMPORARY: remove this repo link once it's no longer needed for grading */}
@@ -88,44 +66,22 @@ export function Home({ userName, authState }) {
           </ol>
         </section>
 
-        <section id="frequency-reference">
-          <h2>Frequency Reference</h2>
+        <section id="practice-mode">
+          <h2>Practice Mode</h2>
           <p>
-            Look up the frequency of any musical note to cross-check standard pitches while you
-            train. Tones are generated right in your browser with the{' '}
-            <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noopener">Web Audio API</a>.
+            Want to warm up first? The Practice page has a <strong>Tone Explorer</strong>, where you
+            can play any frequency on the fader to learn how the spectrum sounds, and a{' '}
+            <strong>Single Tone Challenge</strong>: one tone at a time, no clock, with your accuracy
+            graded and a side-by-side replay of the real tone and your guess. There's also a{' '}
+            <strong>Frequency Reference</strong> for converting between notes and frequencies.
+            Practice tones aren't scored or saved.
           </p>
-          <ul>
-            <li>A4 &mdash; 440 Hz</li>
-            <li>E2 &mdash; 82.41 Hz</li>
-            <li>C6 &mdash; 1046.5 Hz</li>
-          </ul>
-          <form onSubmit={handleLookup}>
-            <label htmlFor="note-lookup" className="form-label">Note (e.g. A4, C#3, Bb2)</label>
-            <input
-              type="text"
-              id="note-lookup"
-              placeholder="e.g. A4"
-              className="form-control"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-            />
-            <button type="submit" className="btn btn-brand mt-2" disabled={!noteInput.trim()}>
-              Look Up Frequency
-            </button>
-          </form>
-          {lookupError && <p className="text-danger mt-2" role="alert">{lookupError}</p>}
-          {lookupResult && (
-            <p id="lookup-result" className="mt-2" role="status">
-              <strong>{lookupResult.note}</strong> = <strong>{lookupResult.frequency} Hz</strong>{' '}
-              <small>(MIDI note {lookupResult.midi})</small>{' '}
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary"
-                onClick={() => playTone(lookupResult.frequency)}
-              >
-                Play
-              </button>
+          {authState === AuthState.Authenticated ? (
+            <NavLink to="/practice" className="btn btn-brand">Go to Practice</NavLink>
+          ) : (
+            <p>
+              <NavLink to="/login">Log in</NavLink> or{' '}
+              <NavLink to="/createAccount">create an account</NavLink> to unlock Practice Mode.
             </p>
           )}
         </section>

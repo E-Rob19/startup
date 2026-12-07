@@ -87,7 +87,7 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 - [x] **Proper HTML element usage** - Used semantic elements throughout: `header`, `nav`, `main`, `section`, `footer`, `form`, `table`, `progress`, and `svg` for the tone visualizer.
 - [x] **Links** - Every page shares a nav linking Home/Play/Leaderboard/Profile; the login and create-account pages cross-link to each other; the home page links out to the GitHub repo and to MDN's Web Audio API docs.
 - [x] **Text** - Headings and paragraphs describe the elevator pitch, how to play steps, security notes, and placeholder explanations on each page.
-- [x] **3rd party API placeholder** - The "Frequency Reference" section on the home page marks where a note/frequency lookup API will be integrated later.
+- [x] **3rd party API placeholder** - The "Frequency Reference" section on the home page marks where a note/frequency lookup API will be integrated later. *(Since moved to the Practice page; see [Updates after the deliverables](#-updates-after-the-deliverables).)*
 - [x] **Images** - `placeholder.png` is used as the site logo in the header on every page.
 - [x] **Login placeholder** - `login.html` has a login form, and `create-account.html` has a matching signup form.
 - [x] **DB data placeholder** - The leaderboard table on `leaderboard.html` and the round history table on `profile.html` both stand in for data that will be read from the database.
@@ -125,7 +125,7 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
   - **Scoring (fully implemented)** - Accuracy is measured in octaves (`|log2(guess / target)|`) so it's fair across the frequency range. Score out of 1000 = 70% accuracy + 30% speed, where speed only counts as much as each guess was accurate. The results screen shows a per-tone breakdown.
   - **Database (mocked with localStorage)** - `scoreService.js` saves logged-in players' rounds. The Leaderboard shows each player's best score (your row is highlighted), and the Profile shows your full round history with a summary. Seven fake players are seeded so the leaderboard isn't empty in a new browser.
   - **WebSocket (mocked with setTimeout)** - `gameNotifier.js` acts like a WebSocket connection: while the Leaderboard is open, fake players "finish rounds" every 5–8 seconds, and their results appear in the Live Standings feed and update the table live. Your own finished rounds are sent through the same channel.
-  - **3rd party API (mocked with a hard-coded response)** - `noteService.js` stands in for a note-to-frequency API. The Frequency Reference panel on Home looks up any note (e.g. `A4`, `C#3`, `Bb2`) and returns `{ note, frequency, midi }` after a short simulated delay, with a Play button to hear it.
+  - **3rd party API (mocked with a hard-coded response)** - `noteService.js` stands in for a note-to-frequency API. The Frequency Reference panel on Home looks up any note (e.g. `A4`, `C#3`, `Bb2`) and returns `{ note, frequency, midi }` after a short simulated delay, with a Play button to hear it. *(Since moved to the Practice page; see [Updates after the deliverables](#-updates-after-the-deliverables).)*
 - [x] **Hooks** - Used `useState`, `useEffect`, and `useRef` throughout.
   - **`useState`** - Login state in `App` (passed down as props), controlled form inputs, the game's round phase/tone/guesses/fader/timer, and the loaded leaderboard, history, and live feed.
   - **`useEffect`** - The per-tone countdown (`setInterval`, cleared in the cleanup), auto-submit when time hits 0, the pause between tones (`setTimeout`), loading leaderboard and profile data, subscribing and unsubscribing from the live feed, and stopping audio when leaving a page.
@@ -196,3 +196,13 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
   - **Leaderboard table** - Each new round is merged into the table right away, without reloading it.
   - Works on phone screens: the table scrolls inside its box and feed rows wrap.
 - [x] **Application is fully functional** - Everything from earlier deliverables still works, and the fake Live Standings players from the Reactivity deliverable are gone: the feed and leaderboard show only real players' rounds. (The seven sample players are still in the database but hidden, and can be turned back on with one setting in `service/database.js`.) Tested on the live site with two devices and two accounts at the same time.
+
+## ✨ Updates after the deliverables
+
+Changes made after all the class deliverables were finished.
+
+- **Practice page** - A new `/practice` page for logged-in players (linked from the navbar and from a Practice Mode section on Home). It has a **Tone Explorer** for playing any frequency on the fader, and an untimed **Single Tone Challenge** that grades one guess at a time, marks the real tone on the fader, and lets you replay the tone and your guess back to back. Practice results aren't saved.
+- **Frequency Reference moved from Home to Practice** - The Frequency Reference section (the 3rd party API placeholder in the HTML deliverable and the mocked API in React part 2) now lives at the bottom of the Practice page instead of on Home. The real third-party API, the Wikipedia **Sound Engineering Glossary**, is still on Home, so no requirement depends on the move. Along with the move, it gained:
+  - a **frequency to note** lookup (20–20,000 Hz) that finds the nearest note and how many cents sharp or flat the frequency is, with buttons to play both
+  - a **Notes by Octave** chart of each octave's C and A, with what you hear in that range; click a frequency to play it
+- **Headphones tip** - The Game and Practice pages recommend headphones or earbuds for the best listening experience.

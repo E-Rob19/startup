@@ -649,3 +649,30 @@ footer {
   border-radius: 0.25rem;
   padding: 0.5rem 0.75rem;
 }
+
+/* Frequency Reference (Practice page) */
+.note-chart td {
+  vertical-align: middle;
+}
+
+.note-chart .note-name {
+  font-weight: 600;
+  display: inline-block;
+  min-width: 2rem;
+}
+
+/* Chart frequencies are buttons (they play the tone) styled to look like links. */
+.chart-tone {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #cd3556;
+  text-decoration: underline dotted;
+  white-space: nowrap;
+}
+
+.chart-tone:hover,
+.chart-tone:focus-visible {
+  color: #f7446a;
+  text-decoration-style: solid;
+}
